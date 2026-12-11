@@ -64,7 +64,7 @@ semantic_models:
       - {name: lap_time_avg, expr: lap_time_seconds, agg: average}
       - {name: lap_time_best, expr: lap_time_seconds, agg: min}
       - {name: fuel_corrected_lap_time_avg, expr: fuel_corrected_lap_time_seconds, agg: average}
-      - {name: speed_trap_max, expr: speed_trap_finish, agg: max}
+      - {name: speed_trap_max, expr: speed_trap_st, agg: max}
 
   - name: pit_stops
     description: "One row per pit stop."

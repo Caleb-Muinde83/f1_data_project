@@ -16,6 +16,32 @@ def con(warehouse_path):
     c.close()
 
 
+def test_asof_hazard_and_pit_loss_never_see_the_analysed_race_or_later_ones(con):
+    """Leakage guard: the numbers a race's pages show must come only from Race sessions that started BEFORE it."""
+    circuit = con.execute("SELECT circuit_key FROM dim_sessions WHERE session_key = ?", [RACE]).fetchone()[0]
+    earlier = con.execute("""SELECT COUNT(*) FROM dim_sessions r JOIN dim_sessions t ON r.circuit_key = t.circuit_key AND r.session_start_time < t.session_start_time
+                             WHERE t.session_key = ? AND r.session_type = 'Race' AND r.session_key IN (SELECT session_key FROM int_lap_context)""", [RACE]).fetchone()[0]
+    hz = data.sc_hazard(con, circuit, as_of_session_key=RACE)
+    assert not hz.empty and set(hz.races_observed) == {earlier}
+    assert (data.sc_hazard(con, circuit).races_observed >= earlier).all()          # the all-races view can only know more
+    assert len(data.pit_loss(con, circuit, as_of_session_key=RACE)) <= 1
+    assert data.has_tables(con, "fct_pit_loss_asof", "fct_safety_car_hazard_asof") and not data.has_tables(con, "fct_pit_loss_asof", "no_such_table")
+
+
+def test_radio_coverage_separates_no_clips_from_not_transcribed(con):
+    clips, transcribed = data.radio_coverage(con, RACE)
+    listed = con.execute("SELECT COUNT(*) FROM fct_team_radio WHERE session_key = ?", [RACE]).fetchone()[0]
+    usable = con.execute("SELECT COUNT(*) FROM fct_radio_messages WHERE session_key = ? AND transcript IS NOT NULL AND TRIM(transcript) <> ''", [RACE]).fetchone()[0]
+    assert transcribed == usable                                                    # empty/failed transcripts are not counted as transcribed
+    assert clips == max(listed, usable) and clips >= transcribed >= 0               # the CI fixture has more transcripts than listed clips: never "5 of 1"
+    assert data.radio_coverage(con, 999999) == (0, 0)                              # a session with no radio at all
+
+
+def test_pit_stops_show_stationary_time_and_penalties_carry_the_driver_number(con):
+    assert "stationary_time_seconds" in data.pit_stops(con, RACE).columns
+    assert "driver_number" in data.penalties(con, RACE).columns
+
+
 def test_data_layer_returns_expected_shapes(con):
     assert not data.sessions(con).empty and set(data.sessions(con, race_only=True).session_type) <= {"Race", "Sprint"}
     res = data.results(con, RACE)
@@ -135,11 +161,18 @@ def test_pre_race_pages_state_their_information_cutoff(warehouse_path):
         assert any("cut-off" in c.value for c in at.caption), module
 
 
-def test_scientist_pre_race_warns_about_simulator_leakage_and_post_race_labels_in_sample(warehouse_path):
+def test_scientist_pre_race_inputs_are_as_of_and_post_race_labels_in_sample(warehouse_path):
+    """With the as-of marts built there is nothing to warn about on the pre-race page; the post-race counterfactual stays labelled in-sample."""
     pre = _page("scientist.pre_race", warehouse_path)
     post = _page("scientist.post_race", warehouse_path)
-    assert any("EVERY race" in m.value for m in pre.markdown)
+    assert not any("EVERY race" in m.value or "Leakage warning" in m.value for m in pre.markdown)
     assert any("In-sample" in m.value for m in post.markdown)
+
+
+def test_simulator_warns_loudly_when_the_asof_marts_are_missing(warehouse_path, monkeypatch):
+    monkeypatch.setattr(data, "has_tables", lambda con, *names: False)          # an older warehouse that has not built the as-of marts
+    pre = _page("scientist.pre_race", warehouse_path)
+    assert any("Leakage warning" in m.value for m in pre.markdown)
 
 
 def test_engineer_post_race_has_the_telemetry_overlay_and_circuit_map(warehouse_path):

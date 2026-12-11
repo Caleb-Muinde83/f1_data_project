@@ -90,8 +90,10 @@ models:
       - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, stop_number]}}
     columns:
       - name: pit_lane_time_seconds
-        description: "Pit entry to exit as reported by OpenF1 (NOT stationary time)."
+        description: "Pit entry to exit as reported by OpenF1 (lane_duration; the legacy pit_duration field is used only for files written before the rename). NOT stationary time."
         data_tests: [not_null]
+      - name: stationary_time_seconds
+        description: "Time the car stood in the box (OpenF1 stop_duration). Available from the 2024 US GP onwards; NULL before that and for stops the source did not time."
       - name: time_lost_seconds
         description: "In-lap + out-lap minus 2x the driver's median clean lap. Not meaningful under SC/VSC (see is_under_neutralisation); NULL for a lap-1 stop."
 
@@ -162,7 +164,7 @@ models:
         data_tests: [not_null_in_scope]
 
   - name: fct_telemetry_lap_summary
-    description: "Per-lap telemetry KPIs (top speed, throttle/brake application, braking zones, DRS, gear usage). Incremental by session."
+    description: "Per-lap telemetry KPIs (top speed, throttle/brake application, braking zones, DRS, gear usage). Incremental by session. A throttle or brake of 104 is the feed's 'no data' code and is excluded from full_throttle_fraction and braking_fraction (numerator and denominator); a lap with no valid brake reading has a NULL braking_fraction."
     data_tests:
       - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, lap_number], scope_column: session_key}}
 
@@ -200,6 +202,11 @@ models:
       - name: circuit_key
         data_tests: [unique, not_null]
 
+  - name: fct_pit_loss_asof
+    description: "Leakage-safe pit stop cost: one row per Race/Sprint session (as_of_session_key), from stops at its circuit in sessions that started BEFORE it. Use this, not fct_pit_loss_by_circuit, for anything that claims to be known before or during a race. No row when no earlier stop exists at the circuit."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [as_of_session_key]}}
+
   - name: fct_undercut_overcut
     description: "Pairs of related pit stops where the attacker ran directly behind the defender, with the outcome. See model header for limits."
     data_tests:
@@ -226,6 +233,11 @@ models:
     columns:
       - name: p_at_least_one_start
         data_tests: [not_null]
+
+  - name: fct_safety_car_hazard_asof
+    description: "Leakage-safe safety-car hazard: one set of rows per Race/Sprint session (as_of_session_key), built only from Race sessions that started BEFORE it (circuit rate and all-circuit prior). Use this, not fct_safety_car_hazard, for anything that claims to be known before or during a race. races_observed = 0 means the estimate is the all-circuit rate; the very first race has a NULL hazard."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [as_of_session_key, track_status, laps_remaining]}}
 
   - name: dim_session_corners
     description: >

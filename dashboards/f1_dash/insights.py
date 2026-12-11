@@ -32,6 +32,17 @@ def p_at_most(dist: pd.DataFrame, position: int) -> float:
     return float(dist.loc[dist["finish"] <= position, "probability"].sum()) if not dist.empty else float("nan")
 
 
+def _current_stint(d: pd.DataFrame) -> pd.DataFrame:
+    """The rows of the driver's CURRENT stint at the end of `d`: the stint of the last lap that has one.
+    A lap outside OpenF1's stint ranges (the lap a driver retires on, real data: VER lap 46 after stopping on lap 45) has no stint_number, and
+    `NaN == NaN` is False, so comparing every row with the LAST row's stint selected nothing - an empty current stint, and an IndexError later."""
+    has = d[d["stint_number"].notna()]
+    if has.empty:
+        return has
+    last = has.sort_values("lap_number").iloc[-1]["stint_number"]
+    return has[has["stint_number"] == last]
+
+
 def fit_stint_degradation(laps: pd.DataFrame, driver_number: int, upto_lap: int, horizon: int = 10, min_points: int = 4, window: int = 12):
     """ROBUST (Theil-Sen) lap-time-vs-tyre-age fit on the driver's CURRENT stint using only laps <= upto_lap (replay-safe) and at most the last
     `window` clean laps. Theil-Sen takes the median of all pairwise slopes, so restart/warm-up laps after a safety car do not tilt the line the
@@ -40,7 +51,9 @@ def fit_stint_degradation(laps: pd.DataFrame, driver_number: int, upto_lap: int,
     d = laps[(laps["driver_number"] == driver_number) & (laps["lap_number"] <= upto_lap)]
     if d.empty:
         return None
-    d = d[d["stint_number"] == d.sort_values("lap_number").iloc[-1]["stint_number"]]
+    d = _current_stint(d)
+    if d.empty:
+        return None
     y = d["fuel_corrected_lap_time_seconds"].where(d["fuel_corrected_lap_time_seconds"].notna(), d["lap_time_seconds"])
     ok = d["is_representative_lap"] & y.notna() & d["tyre_age_this_lap"].notna()
     d, y = d[ok].assign(_y=y[ok]).sort_values("lap_number"), None
@@ -125,8 +138,14 @@ def engineering_alerts(laps: pd.DataFrame, penalties: pd.DataFrame, radio: pd.Da
     for r in slow.itertuples():
         out.append(("warn", int(r.lap_number), f"Lap {r.lap_number}: {r.delta_to_driver_median_seconds:+.2f}s slower than the driver's median on a green-flag lap"))
     if not penalties.empty:
-        for r in penalties[(penalties["lap_number"] <= upto_lap)].itertuples():
-            out.append(("crit", int(r.lap_number or 0), f"Lap {r.lap_number}: penalty ({r.penalty_type}) - {r.reason}"))
+        # These are the FOCUS driver's alerts: another driver's penalty must not appear as if it were theirs (real data: OCO's 10 s penalty showed on
+        # VER's page with no name). A penalty whose driver OpenF1's message did not identify is kept, and said so; so is a frame without driver_number.
+        pen = penalties[(penalties["lap_number"] <= upto_lap)]
+        if "driver_number" in pen:
+            pen = pen[pen["driver_number"].isna() | (pen["driver_number"] == driver_number)]
+        for r in pen.itertuples():
+            unnamed = (not hasattr(r, "driver_number")) or pd.isna(r.driver_number)
+            out.append(("crit", int(r.lap_number or 0), f"Lap {r.lap_number}: penalty ({r.penalty_type}) - {r.reason}" + (" [driver not identified in the message]" if unnamed else "")))
     if not radio.empty and "mentions_power_unit" in radio:
         mine = radio[(radio["lap_number"] <= upto_lap) & radio["mentions_power_unit"].fillna(False)]
         if "driver_number" in mine:
@@ -180,7 +199,9 @@ def fit_diagnostics(laps: pd.DataFrame, driver_number: int, upto_lap: int, min_p
     d = laps[(laps["driver_number"] == driver_number) & (laps["lap_number"] <= upto_lap)]
     if d.empty:
         return f"This driver has no laps up to lap {upto_lap} (did not start, or has not started yet in the replay)."
-    cur = d[d["stint_number"] == d.sort_values("lap_number").iloc[-1]["stint_number"]]
+    cur = _current_stint(d)
+    if cur.empty:
+        return f"{len(d)} laps so far, none of them inside a recorded stint (OpenF1 has no stint for them), so there is no current stint to fit."
     clean = cur[cur["is_representative_lap"].fillna(False) & cur["tyre_age_this_lap"].notna()]
     return (f"{len(d)} laps so far; the current stint (stint {int(cur['stint_number'].iloc[0])}, {cur['tyre_compound'].iloc[-1]}) has {len(cur)} laps, of which "
             f"{len(clean)} are clean (green-flag, not in/out, within the pace threshold) and {clean['tyre_age_this_lap'].nunique()} distinct tyre ages. "

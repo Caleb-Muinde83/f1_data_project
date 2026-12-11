@@ -6,7 +6,7 @@ SELECT
     session_type, lap_start_ts,
     lap_time_seconds,
     duration_sector_1, duration_sector_2, duration_sector_3,
-    speed_trap_i1, speed_trap_i2, speed_trap_finish,
+    speed_trap_i1, speed_trap_i2, speed_trap_st,
     stint_number, tyre_compound, tyre_age_this_lap,
     is_first_lap, is_in_lap, is_out_lap,
     track_status, is_green_flag_lap, is_representative_lap,

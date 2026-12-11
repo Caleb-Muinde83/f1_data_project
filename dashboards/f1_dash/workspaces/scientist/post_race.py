@@ -49,10 +49,10 @@ def render(con):
             plot.show(charts.residual_fig(resid), st)
             st.dataframe(resid.groupby("driver").residual.agg(mae=lambda s: s.abs().mean(), bias="mean", laps="count").round(4).reset_index(), width="stretch", hide_index=True)
     with t3:
-        panel("Observed neutralisations vs the hazard model", "historical", source="fct_safety_car_events, fct_safety_car_hazard",
-              note="Calibrating a rare-event model needs many races. Here we only show what happened next to the model's curve.")
+        panel("Observed neutralisations vs the hazard model", "historical", source="fct_safety_car_events, fct_safety_car_hazard_asof",
+              note="Calibrating a rare-event model needs many races. Here we only show what happened next to what the model would have said BEFORE this race.")
         st.dataframe(data.neutralisations(con, sk), width="stretch", hide_index=True)
-        plot.show(charts.sc_hazard_fig(data.sc_hazard(con, ctx.circuit_key) if ctx.circuit_key is not None else data.sc_hazard(con)), st)
+        plot.show(charts.sc_hazard_fig(data.sc_hazard(con, ctx.circuit_key, as_of_session_key=sk)), st)
     with t4:
         simulator.render(con, sk, driver=ctx.driver, key="ds_post_sim",
                          warning="In-sample counterfactual: the simulator is calibrated on THIS race's own laps, so it shows what the model thinks of alternatives, not what would have happened.")

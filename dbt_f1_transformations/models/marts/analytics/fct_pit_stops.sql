@@ -1,4 +1,6 @@
-{# One row per pit stop. pit_lane_time_seconds is what OpenF1 reports (pit entry to exit), NOT stationary time.
+{# One row per pit stop. pit_lane_time_seconds is what OpenF1 reports as lane_duration (pit entry to exit), NOT stationary time.
+   stationary_time_seconds is OpenF1's stop_duration: the time the car stood in the box. It exists from the 2024 US GP onwards and is NULL
+   before that (and for the odd stop the source did not time), so it is context for slow stops, not a column to filter on.
    time_lost_seconds = (in-lap + out-lap) - 2 x the driver's median clean lap: it is only meaningful under green
    flags (and not on lap 1), and is_under_neutralisation flags stops whose in-lap or out-lap ran under SC/VSC/red,
    where the real cost is much lower.
@@ -9,7 +11,7 @@ WITH pits AS (
     SELECT p.*
     FROM {{ ref('stg_pit') }} p
     JOIN {{ ref('stg_sessions') }} s ON p.session_key = s.session_key
-    WHERE p.pit_duration IS NOT NULL AND s.session_type IN ('Race', 'Sprint')
+    WHERE p.lane_duration IS NOT NULL AND s.session_type IN ('Race', 'Sprint')
 ),
 ctx AS (
     SELECT * FROM {{ ref('int_lap_context') }}
@@ -17,7 +19,8 @@ ctx AS (
 stops AS (
     SELECT
         p.session_key, p.meeting_key, p.driver_number, p.lap_number, p.pit_timestamp,
-        p.pit_duration AS pit_lane_time_seconds,
+        p.lane_duration AS pit_lane_time_seconds,
+        p.stop_duration AS stationary_time_seconds,
         ROW_NUMBER() OVER (PARTITION BY p.session_key, p.driver_number ORDER BY p.lap_number, p.pit_timestamp) AS stop_number,
         i.tyre_compound AS compound_before, i.tyre_age_this_lap AS tyre_age_before,
         o.tyre_compound AS compound_after,

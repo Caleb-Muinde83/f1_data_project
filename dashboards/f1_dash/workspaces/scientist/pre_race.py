@@ -39,9 +39,9 @@ def render(con):
 
     c1, c2 = st.columns(2)
     with c1:
-        panel("Safety car hazard at this circuit", "estimated", source="fct_safety_car_hazard",
-              note="Smoothed historical rate, not a calibrated live prediction. Check `low_sample`.")
-        hz = data.sc_hazard(con, ctx.circuit_key) if ctx.circuit_key is not None else data.sc_hazard(con)
+        panel("Safety car hazard at this circuit", "estimated", source="fct_safety_car_hazard_asof",
+              note="Smoothed historical rate from races that started BEFORE this one, not a calibrated live prediction. Check `low_sample`.")
+        hz = data.sc_hazard(con, ctx.circuit_key, as_of_session_key=ctx.session_key)
         plot.show(charts.sc_hazard_fig(hz), st)
     with c2:
         prior = data.prior_sessions(con, ctx.meeting_key, ctx.target_start)
@@ -71,8 +71,6 @@ def render(con):
         calib = st.selectbox("Calibrate the simulator from", keys, format_func=labels.get, key=f"ds_pre_calib_{ctx.session_key}")
         st.caption("Listed: only sessions with fitted pace models for two or more compounds. Earlier races at this circuit are valid pre-race information." if usable
                    else "No earlier session or race at this circuit has two compounds with a fitted pace model, so the simulator cannot be calibrated yet.")
-        simulator.render(con, calib, total_laps=int(laps), driver=ctx.driver, key="ds_pre_sim",
-                         warning="Caution: pit loss and safety-car hazard come from marts that include EVERY race in the warehouse, possibly this one. "
-                                 "Use the sliders; a true backtest needs marts rebuilt with a cutoff.")
+        simulator.render(con, calib, total_laps=int(laps), driver=ctx.driver, key="ds_pre_sim", as_of_session=ctx.session_key)
     else:
         st.caption("The strategy simulator needs an earlier session to calibrate from and a Race/Sprint target.")

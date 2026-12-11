@@ -54,7 +54,7 @@ def render(con):
 
     c3, c4 = st.columns(2)
     with c3:
-        panel("Pit stops so far", "measured", source="fct_pit_stops", note="Pit-lane time, not stationary time.")
+        panel("Pit stops so far", "measured", source="fct_pit_stops", note="Pit-lane time, not stationary time; stationary_time_seconds is the time in the box where OpenF1 reports it.")
         ps = data.pit_stops(con, ctx.session_key)
         st.dataframe(ps[ps.lap_number <= lap], width="stretch", hide_index=True)
     with c4:

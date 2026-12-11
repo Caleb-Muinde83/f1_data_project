@@ -17,7 +17,7 @@ WITH laps AS (
         duration_sector_3,
         speed_trap_i1,
         speed_trap_i2,
-        speed_trap_finish,
+        speed_trap_st,
         segments_sector_1,
         segments_sector_2,
         segments_sector_3,
@@ -63,7 +63,7 @@ pit_laps AS (
         CAST(driver_number AS INTEGER) AS driver_number,
         CAST(lap_number AS INTEGER) AS lap_number,
         MIN(pit_timestamp) AS pit_timestamp,
-        MAX(pit_duration) AS pit_lane_time_seconds
+        MAX(lane_duration) AS pit_lane_time_seconds
     FROM {{ ref('stg_pit') }}
     GROUP BY 1, 2, 3
 ),
@@ -269,7 +269,7 @@ SELECT
     lap_end_ts,
     lap_duration AS lap_time_seconds,
     duration_sector_1, duration_sector_2, duration_sector_3,
-    speed_trap_i1, speed_trap_i2, speed_trap_finish,
+    speed_trap_i1, speed_trap_i2, speed_trap_st,
     stint_number, tyre_compound, tyre_age_this_lap,
     is_first_lap, is_in_lap, is_out_lap, pit_lane_time_seconds,
     track_status, neutralisation_status, has_yellow_flag,

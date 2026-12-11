@@ -19,7 +19,8 @@ renamed_and_casted AS (
         -- Speed trap readings (km/h): intermediate 1, intermediate 2, and the finish-line speed trap
         {{ f1_try_cast_fn() }}(i1_speed AS {{ f1_type('int') }}) AS speed_trap_i1,
         {{ f1_try_cast_fn() }}(i2_speed AS {{ f1_type('int') }}) AS speed_trap_i2,
-        {{ f1_try_cast_fn() }}(st_speed AS {{ f1_type('int') }}) AS speed_trap_finish,
+        -- st_speed is the speed at the speed trap (a point on a straight, per OpenF1's docs), NOT a finish-line reading: named like speed_trap_i1/i2
+        {{ f1_try_cast_fn() }}(st_speed AS {{ f1_type('int') }}) AS speed_trap_st,
 
         segments_sector_1,
         segments_sector_2,

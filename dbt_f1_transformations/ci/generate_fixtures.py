@@ -107,10 +107,10 @@ def build_session(key, mk, stype, start):
             starts[(n, lap)] = ds
             if not partial: cum[n] += d
             if pit_lap and lap == pit_lap:
-                pits.append({"session_key": key, "meeting_key": mk, "driver_number": n, "lap_number": lap, "date": iso(ds + timedelta(seconds=d - 20)), "pit_duration": 22.4})
+                pits.append({"session_key": key, "meeting_key": mk, "driver_number": n, "lap_number": lap, "date": iso(ds + timedelta(seconds=d - 20)), "pit_duration": 22.4, "lane_duration": 22.4, "stop_duration": 2.6})
             if not is_race and lap % 3 == 1:  # practice/qualifying: a garage visit, reported as a 'pit stop' with minutes of pit-lane time. As in the real data its
                                               # pit record sits on the OUT-lap (an API out-lap), and the push lap follows it
-                pits.append({"session_key": key, "meeting_key": mk, "driver_number": n, "lap_number": lap, "date": iso(ds + timedelta(seconds=d - 20)), "pit_duration": 300.0 + n})
+                pits.append({"session_key": key, "meeting_key": mk, "driver_number": n, "lap_number": lap, "date": iso(ds + timedelta(seconds=d - 20)), "pit_duration": 300.0 + n, "lane_duration": 300.0 + n, "stop_duration": None})
     return laps, starts, pits, stints, cum
 
 for key, mk, stype, sname, start in SESSIONS:
@@ -200,8 +200,11 @@ for key, mk, stype, sname, start in SESSIONS:
                 brk = 100 if math.cos(2 * math.pi * ph * 3) < -0.7 else 0
                 stale = n == 44 and l["lap_number"] == 5 and k < 12      # as on the real data: the first 3 s of a lap frozen at 168 km/h, gear 4, throttle 104 (no data)
                 if stale: spd, brk = 168, 0
+                # as on the real 2023-2026 data: brake AND throttle read 104 ('no data') on a moving car, outside any frozen run. It must not count as braking
+                sentinel = n == 44 and l["lap_number"] == 6 and 40 <= k < 48
+                if sentinel: brk = 104
                 car.append({"session_key": key, "meeting_key": mk, "driver_number": n, "date": iso(t0 + timedelta(seconds=k * 0.25)), "rpm": 9000 + spd * 10, "speed": spd,
-                            "n_gear": 4 if stale else 1 + spd // 45, "throttle": 104 if stale else (0 if brk else 100), "brake": brk, "drs": 12 if (spd > 280 and not brk) else 0})
+                            "n_gear": 4 if stale else 1 + spd // 45, "throttle": 104 if (stale or sentinel) else (0 if brk else 100), "brake": brk, "drs": 12 if (spd > 280 and not brk) else 0})
                 loc.append({"session_key": key, "meeting_key": mk, "driver_number": n, "date": iso(t0 + timedelta(seconds=k * 0.25 + 0.07)),
                             "x": 1000.0 * math.cos(2 * math.pi * ph), "y": 600.0 * math.sin(2 * math.pi * ph), "z": 10.0})
         # after the last timed lap: 90 s of slow driving (cool-down lap / pit lane). It must NOT be credited to that last lap.

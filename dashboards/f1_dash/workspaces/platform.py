@@ -7,8 +7,8 @@ from ..components import header
 LIMITS = [
     ("fct_compound_pace_model", "A straight-line regression cannot separate tyre degradation from fuel, track evolution and traffic."),
     ("fct_overtakes", "The DRS classification is a gap proxy, not actual DRS activation."),
-    ("fct_safety_car_hazard", "A smoothed historical rate is not a calibrated live prediction."),
-    ("fct_pit_stops", "Pit-lane duration is not stationary pit-stop time."),
+    ("fct_safety_car_hazard_asof", "A smoothed historical rate from earlier races only; not a calibrated live prediction. fct_safety_car_hazard (all races) is for exploring the model, not for pre-race use."),
+    ("fct_pit_stops", "Pit-lane time is not stationary time. stationary_time_seconds is shown where OpenF1 reports it; coverage is partial (none before 2024, and not every later stop)."),
     ("fct_telemetry_distance_trace", "Distance is integrated from speed and normalised; it is not an official track-distance measurement."),
     ("dim_session_corners", "Detected braking / speed zones are not official corner numbers."),
 ]
@@ -21,7 +21,7 @@ REGISTRY = [
     ("ML-05", "Finishing-position prediction", "Baseline", "grid-slot base rate from earlier races"),
     ("ML-06", "Pit-stop prediction", "Not implemented", ""),
     ("ML-07", "Overtaking probability", "Not implemented", "fct_overtakes holds the labels"),
-    ("ML-08", "Safety-car modelling", "Baseline", "fct_safety_car_hazard (shrunk empirical rate)"),
+    ("ML-08", "Safety-car modelling", "Baseline", "fct_safety_car_hazard_asof (shrunk empirical rate from earlier races only)"),
     ("ML-09", "Telemetry anomaly detection", "Baseline", "robust z-score on lap times (not telemetry channels)"),
     ("ML-10", "Strategy optimiser", "Implemented (limited)", "analytics/f1_strategy; ignores traffic and rival reactions"),
     ("ML-11", "Race outcome simulator", "Partial", "single-car Monte Carlo of total race time, not a field simulation"),

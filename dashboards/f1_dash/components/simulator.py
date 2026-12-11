@@ -1,7 +1,7 @@
 """Monte Carlo strategy simulator panel (analytics/f1_strategy). Decision support, not a forecast."""
 from dataclasses import replace
 import streamlit as st
-from .. import charts
+from .. import charts, data
 from . import plot
 from ..provenance import panel
 
@@ -34,14 +34,18 @@ def ranking_is_meaningless(clipped, models) -> bool:
     return bool(clipped) and set(clipped) >= set(models)
 
 
-def render(con, calib_session: int, total_laps: int = None, driver: int = None, warning: str = "", key: str = "sim"):
+def render(con, calib_session: int, total_laps: int = None, driver: int = None, warning: str = "", key: str = "sim", as_of_session: int = None):
+    """`as_of_session` is the session being analysed: pit loss and safety-car hazard are taken as known before IT (default: the calibration session)."""
     panel("Strategy simulator (Monte Carlo)", "simulated", source="analytics/f1_strategy, calibrated from dbt marts",
           note="Decision support, not a forecast: it ignores traffic, tyre cliffs, track evolution and rival reactions, and is not validated against real races.")
     if warning:
         st.markdown(f'<div class="f1-alert">{warning}</div>', unsafe_allow_html=True)
+    if not data.has_tables(con, "fct_pit_loss_asof", "fct_safety_car_hazard_asof"):
+        st.markdown('<div class="f1-alert crit">Leakage warning: this warehouse has no fct_pit_loss_asof / fct_safety_car_hazard_asof yet, so pit loss and safety-car '
+                    'hazard come from marts that include this race and later ones. Run dbt build for those two models.</div>', unsafe_allow_html=True)
     try:
         from f1_strategy import load_inputs, enumerate_strategies, rank_strategies
-        ctx, models, prov = load_inputs(con, calib_session, driver_number=driver, total_laps=total_laps)
+        ctx, models, prov = load_inputs(con, calib_session, driver_number=driver, total_laps=total_laps, as_of_session_key=as_of_session)
     except ImportError:
         st.warning("The f1_strategy package is not on the Python path (see dashboards/README)."); return
     except Exception as exc:

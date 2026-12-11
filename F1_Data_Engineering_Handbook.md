@@ -2535,7 +2535,7 @@ renamed_and_casted AS (
         -- Speed trap readings (km/h): intermediate 1, intermediate 2, and the finish-line speed trap
         {{ f1_try_cast_fn() }}(i1_speed AS {{ f1_type('int') }}) AS speed_trap_i1,
         {{ f1_try_cast_fn() }}(i2_speed AS {{ f1_type('int') }}) AS speed_trap_i2,
-        {{ f1_try_cast_fn() }}(st_speed AS {{ f1_type('int') }}) AS speed_trap_finish,
+        {{ f1_try_cast_fn() }}(st_speed AS {{ f1_type('int') }}) AS speed_trap_st,
 
         segments_sector_1,
         segments_sector_2,
@@ -3053,7 +3053,7 @@ WITH laps AS (
         duration_sector_3,
         speed_trap_i1,
         speed_trap_i2,
-        speed_trap_finish,
+        speed_trap_st,
         segments_sector_1,
         segments_sector_2,
         segments_sector_3,
@@ -3297,7 +3297,7 @@ SELECT
     lap_end_ts,
     lap_duration AS lap_time_seconds,
     duration_sector_1, duration_sector_2, duration_sector_3,
-    speed_trap_i1, speed_trap_i2, speed_trap_finish,
+    speed_trap_i1, speed_trap_i2, speed_trap_st,
     stint_number, tyre_compound, tyre_age_this_lap,
     is_first_lap, is_in_lap, is_out_lap, pit_lane_time_seconds,
     track_status, neutralisation_status, has_yellow_flag,
@@ -3474,7 +3474,7 @@ SELECT
     session_type, lap_start_ts,
     lap_time_seconds,
     duration_sector_1, duration_sector_2, duration_sector_3,
-    speed_trap_i1, speed_trap_i2, speed_trap_finish,
+    speed_trap_i1, speed_trap_i2, speed_trap_st,
     stint_number, tyre_compound, tyre_age_this_lap,
     is_first_lap, is_in_lap, is_out_lap,
     track_status, is_green_flag_lap, is_representative_lap,
@@ -3514,7 +3514,7 @@ joined AS (
     SELECT
         b.session_key, b.meeting_key, b.driver_number, b.lap_number,
         b.lap_time_seconds AS fastest_lap_time_seconds,
-        b.tyre_compound, b.tyre_age_this_lap, b.speed_trap_finish,
+        b.tyre_compound, b.tyre_age_this_lap, b.speed_trap_st,
         s.best_sector_1_seconds, s.best_sector_2_seconds, s.best_sector_3_seconds,
         s.best_sector_1_seconds + s.best_sector_2_seconds + s.best_sector_3_seconds AS theoretical_best_lap_seconds
     FROM best_lap b
@@ -6604,7 +6604,7 @@ semantic_models:
       - {name: lap_time_avg, expr: lap_time_seconds, agg: average}
       - {name: lap_time_best, expr: lap_time_seconds, agg: min}
       - {name: fuel_corrected_lap_time_avg, expr: fuel_corrected_lap_time_seconds, agg: average}
-      - {name: speed_trap_max, expr: speed_trap_finish, agg: max}
+      - {name: speed_trap_max, expr: speed_trap_st, agg: max}
 
   - name: pit_stops
     description: "One row per pit stop."

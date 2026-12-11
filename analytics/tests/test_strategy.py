@@ -141,6 +141,39 @@ def test_calibration_uses_driver_values_else_median_and_records_fallbacks(wareho
     assert models_all["MEDIUM"].degradation == pytest.approx(0.07)                    # median of 0.06 and 0.08
 
 
+def test_calibration_without_the_asof_marts_falls_back_and_says_the_inputs_include_this_race(warehouse):
+    _, _, prov = load_inputs(warehouse, 9158, driver_number=1)
+    assert "LEGACY" in prov["pit_loss"] and "LEGACY" in prov["sc_hazard"]
+
+
+@pytest.fixture
+def warehouse_asof(warehouse):
+    """The same warehouse plus the leakage-safe marts, with DIFFERENT numbers from the all-races ones so the test can tell which was read."""
+    warehouse.execute("""CREATE TABLE fct_pit_loss_asof AS SELECT * FROM (VALUES
+        (9158, 7, 24.0, 22.5, 0.4), (9200, 7, 25.5, 23.0, 0.5)) t(as_of_session_key, circuit_key, median_green_time_lost_seconds,
+        median_green_pit_lane_time_seconds, neutralisation_discount_ratio)""")
+    warehouse.execute("""CREATE TABLE fct_safety_car_hazard_asof AS SELECT * FROM (VALUES
+        (9158, 7, 'SC', 5, 0.020, 2.0, FALSE, 2), (9200, 7, 'SC', 5, 0.015, 4.0, TRUE, 0)) t(as_of_session_key, circuit_key, track_status,
+        laps_remaining, shrunk_hazard_per_lap, avg_duration_laps, low_sample, races_observed)""")
+    return warehouse
+
+
+def test_calibration_reads_the_asof_marts_for_the_session_being_analysed(warehouse_asof):
+    ctx, _, prov = load_inputs(warehouse_asof, 9158, driver_number=1)                        # as_of defaults to the calibration session
+    assert ctx.pit_loss == 24.0 and ctx.sc_hazard_per_lap == 0.020 and ctx.neutralised_pit_discount == 0.4
+    assert "as of session 9158" in prov["pit_loss"] and "LEGACY" not in prov["sc_hazard"]
+    # calibrate on 9158's pace but analyse 9200: the circuit inputs follow the TARGET (the pre-race case), the tyre models follow the calibration session
+    ctx2, models2, prov2 = load_inputs(warehouse_asof, 9158, driver_number=1, as_of_session_key=9200)
+    assert ctx2.pit_loss == 25.5 and ctx2.sc_hazard_per_lap == 0.015 and models2["MEDIUM"].degradation == pytest.approx(0.06)
+    assert "all-circuit rate" in prov2["sc_hazard"]                                          # races_observed == 0: no earlier race at this circuit
+
+
+def test_calibration_marks_a_missing_asof_row_as_a_fallback_not_as_measured(warehouse_asof):
+    ctx, _, prov = load_inputs(warehouse_asof, 9158, driver_number=1, as_of_session_key=9999)   # nothing known before this session
+    assert ctx.pit_loss == 22.0 and ctx.sc_hazard_per_lap == 0.0
+    assert "FALLBACK" in prov["pit_loss"] and "no earlier stop" in prov["pit_loss"] and "FALLBACK" in prov["sc_hazard"]
+
+
 def test_p_best_is_shared_between_tied_strategies_and_sums_to_one():
     # With no wear and no safety car, 10 laps on MEDIUM then 20 on HARD costs exactly the same as 20 on HARD then 10 on MEDIUM (identical totals).
     # argmin used to give every simulation to whichever of the two came first, so equivalent strategies had p_best of 1.0 and 0.0.

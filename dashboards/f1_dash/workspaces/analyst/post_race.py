@@ -50,7 +50,7 @@ def render(con):
         plot.show(charts.stint_gantt_fig(stints, ps), st)
         panel("Degradation per stint", "estimated", note="Regression slope on clean laps; includes fuel, track evolution and traffic. A negative value means the car got faster over the stint (fuel burn and track evolution outweighed wear).")
         plot.show(charts.degradation_fig(stints), st)
-        panel("Pit stops", "measured", note="Pit-lane time is not stationary time. time_lost_seconds is only meaningful for green-flag stops: under a safety car the in/out laps are slow for everyone (check is_under_neutralisation).")
+        panel("Pit stops", "measured", note="Pit-lane time is not stationary time (stationary_time_seconds is the time in the box where OpenF1 reports it). time_lost_seconds is only meaningful for green-flag stops: under a safety car the in/out laps are slow for everyone (check is_under_neutralisation).")
         plot.show(charts.pit_duration_fig(ps), st)
         st.dataframe(ps, width="stretch", hide_index=True)
         panel("Undercut / overcut contests", "estimated", source="fct_undercut_overcut")

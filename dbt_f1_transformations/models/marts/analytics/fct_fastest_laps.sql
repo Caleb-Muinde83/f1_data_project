@@ -20,7 +20,7 @@ joined AS (
     SELECT
         b.session_key, b.meeting_key, b.driver_number, b.lap_number,
         b.lap_time_seconds AS fastest_lap_time_seconds,
-        b.tyre_compound, b.tyre_age_this_lap, b.speed_trap_finish,
+        b.tyre_compound, b.tyre_age_this_lap, b.speed_trap_st,
         s.best_sector_1_seconds, s.best_sector_2_seconds, s.best_sector_3_seconds,
         s.best_sector_1_seconds + s.best_sector_2_seconds + s.best_sector_3_seconds AS theoretical_best_lap_seconds
     FROM best_lap b

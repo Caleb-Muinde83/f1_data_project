@@ -75,7 +75,7 @@ def stints(con, session_key: int):
 
 def pit_stops(con, session_key: int):
     return q(con, """SELECT d.driver_acronym AS driver, p.stop_number, p.lap_number, p.compound_before, p.compound_after,
-        p.pit_lane_time_seconds, p.time_lost_seconds, p.net_positions_gained, p.is_under_neutralisation, p.is_slow_stop
+        p.pit_lane_time_seconds, p.stationary_time_seconds, p.time_lost_seconds, p.net_positions_gained, p.is_under_neutralisation, p.is_slow_stop
         FROM fct_pit_stops p LEFT JOIN dim_driver_session d USING (session_key, driver_number)
         WHERE p.session_key = ? ORDER BY p.lap_number, d.driver_acronym""", [session_key])
 
@@ -111,11 +111,33 @@ def corners(con, session_key: int):
         WHERE c.session_key = ? GROUP BY ALL ORDER BY c.corner_number, d.driver_acronym""", [session_key])
 
 
-def sc_hazard(con, circuit_key: int = None):
+def has_tables(con, *names: str) -> bool:
+    """True when every named table/view exists in the warehouse (the as-of marts are new: an older warehouse does not have them yet)."""
+    n = con.execute(f"SELECT COUNT(DISTINCT table_name) FROM information_schema.tables WHERE table_name IN ({', '.join('?' * len(names))})", list(names)).fetchone()[0]
+    return n == len(names)
+
+
+def sc_hazard(con, circuit_key: int = None, as_of_session_key: int = None):
+    """Safety-car start probability by laps remaining. With `as_of_session_key` (the session being analysed) it is LEAKAGE-SAFE: built only from
+    races that started before that session (fct_safety_car_hazard_asof). Without it, or on a warehouse that has not built that mart yet, it is
+    the all-races view (fct_safety_car_hazard), which includes the analysed race and later ones: use that only to explore the model itself."""
+    if as_of_session_key is not None and has_tables(con, "fct_safety_car_hazard_asof"):
+        return q(con, "SELECT circuit_key, track_status, laps_remaining, p_at_least_one_start, races_observed, low_sample "
+                      "FROM fct_safety_car_hazard_asof WHERE as_of_session_key = ? ORDER BY track_status, laps_remaining", [as_of_session_key])
     where = "WHERE circuit_key = ?" if circuit_key is not None else ""
     return q(con, f"SELECT circuit_key, track_status, laps_remaining, p_at_least_one_start, races_observed, low_sample "
                   f"FROM fct_safety_car_hazard {where} ORDER BY circuit_key, track_status, laps_remaining",
              [circuit_key] if circuit_key is not None else None)
+
+
+def radio_coverage(con, session_key: int):
+    """(clips, transcribed) for a session: team-radio clips OpenF1 lists for it (fct_team_radio) and how many have a USABLE transcript in
+    fct_radio_messages. That table keeps a row for every clip, including failed downloads and clips with no recognised speech (about 4% and 5% in
+    the real data), so only non-empty transcripts count. Tells 'OpenF1 has no radio for this session' from 'there is radio but no usable transcript'."""
+    clips = con.execute("SELECT COUNT(*) FROM fct_team_radio WHERE session_key = ?", [session_key]).fetchone()[0]
+    done = con.execute("SELECT COUNT(*) FROM fct_radio_messages WHERE session_key = ? AND transcript IS NOT NULL AND TRIM(transcript) <> ''", [session_key]).fetchone()[0]
+    # a transcript implies a clip: if the clip mart lags the transcripts (it is built from a different raw file), never report "5 of 1"
+    return max(int(clips), int(done)), int(done)
 
 
 def radio(con, session_key: int):
@@ -233,7 +255,7 @@ def constructor_standings(con, session_key: int):
 def lap_table(con, session_key: int):
     """One row per driver per lap with timing, gaps, tyre and track state (the analyst's central table)."""
     return q(con, """SELECT d.driver_acronym AS driver, d.team_name AS team, l.driver_number, l.lap_number, l.lap_time_seconds,
-        l.duration_sector_1 AS s1, l.duration_sector_2 AS s2, l.duration_sector_3 AS s3, l.speed_trap_finish,
+        l.duration_sector_1 AS s1, l.duration_sector_2 AS s2, l.duration_sector_3 AS s3, l.speed_trap_st,
         l.tyre_compound, l.tyre_age_this_lap, l.stint_number, l.track_status, l.is_in_lap, l.is_out_lap, l.is_representative_lap,
         l.fuel_corrected_lap_time_seconds, l.delta_to_driver_median_seconds, l.delta_to_session_best_representative_seconds,
         l.position_end, l.gap_to_leader_end_seconds, l.gap_to_car_ahead_end_seconds, l.lap_start_ts
@@ -252,7 +274,7 @@ def telemetry_lap_summary(con, session_key: int):
 
 def fastest_laps(con, session_key: int):
     return q(con, """SELECT d.driver_acronym AS driver, f.driver_number, f.lap_number, f.fastest_lap_time_seconds, f.tyre_compound,
-        f.speed_trap_finish, f.theoretical_best_lap_seconds, f.time_left_on_table_seconds, f.session_rank, f.gap_to_session_fastest_seconds
+        f.speed_trap_st, f.theoretical_best_lap_seconds, f.time_left_on_table_seconds, f.session_rank, f.gap_to_session_fastest_seconds
         FROM fct_fastest_laps f LEFT JOIN dim_driver_session d USING (session_key, driver_number)
         WHERE f.session_key = ? ORDER BY f.session_rank""", [session_key])
 
@@ -275,7 +297,7 @@ def overtakes(con, session_key: int, include_first_lap: bool = True):
 
 
 def penalties(con, session_key: int):
-    return q(con, """SELECT p.lap_number, d.driver_acronym AS driver, p.penalty_type, p.penalty_seconds, p.reason, p.served_lap
+    return q(con, """SELECT p.lap_number, p.driver_number, d.driver_acronym AS driver, p.penalty_type, p.penalty_seconds, p.reason, p.served_lap
         FROM fct_penalties p LEFT JOIN dim_driver_session d USING (session_key, driver_number)
         WHERE p.session_key = ? ORDER BY p.lap_number""", [session_key])
 
@@ -297,7 +319,11 @@ def positions_by_lap(con, session_key: int):
         WHERE t.session_key = ? ORDER BY t.lap_number, t.position_by_cumulative_time""", [session_key])
 
 
-def pit_loss(con, circuit_key: int):
+def pit_loss(con, circuit_key: int, as_of_session_key: int = None):
+    """Typical pit stop cost at a circuit. With `as_of_session_key` it uses only stops from sessions before that one (fct_pit_loss_asof; no row when
+    there is no earlier stop at the circuit). Without it, or on a warehouse that has not built that mart, it is the all-stops view."""
+    if as_of_session_key is not None and has_tables(con, "fct_pit_loss_asof"):
+        return q(con, "SELECT * FROM fct_pit_loss_asof WHERE as_of_session_key = ?", [as_of_session_key])
     return q(con, "SELECT * FROM fct_pit_loss_by_circuit WHERE circuit_key = ?", [circuit_key])
 
 

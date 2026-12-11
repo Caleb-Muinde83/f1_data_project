@@ -27,9 +27,13 @@ SELECT
     AVG(speed) AS avg_speed_kph,
     -- a throttle above 100 (the raw feed's 104) means 'no data': it must not count as full throttle
     AVG(CASE WHEN throttle <= 100 THEN {{ f1_cast('(throttle >= 99)', 'int') }} END) AS full_throttle_fraction,
-    AVG({{ f1_cast('(brake > 0)', 'int') }}) AS braking_fraction,
-    -- a braking zone starts when brake goes from released (0) to applied (>0)
-    COUNT(CASE WHEN brake > 0 AND COALESCE(prev_brake, 0) = 0 THEN 1 END) AS braking_zone_count,
+    -- brake has the same 'no data' code as throttle: 104. It is the only value outside 0-100 in the real feed, and on real 2026 races it was 8% of
+    -- all in-lap samples (22% in a Sprint), which `brake > 0` counted as braking (race 11245: 26.5% shown against about 20% real). Unavailable
+    -- samples leave BOTH the numerator and the denominator, exactly like throttle above.
+    AVG(CASE WHEN brake <= 100 THEN {{ f1_cast('(brake > 0)', 'int') }} END) AS braking_fraction,
+    -- a braking zone starts when brake goes from released (0) to applied (1-100). A sample after an unavailable one (104) is not counted: we
+    -- cannot know it was released before, so a gap never invents a zone.
+    COUNT(CASE WHEN brake BETWEEN 1 AND 100 AND COALESCE(prev_brake, 0) = 0 THEN 1 END) AS braking_zone_count,
     AVG({{ f1_cast('(drs IN (10, 12, 14))', 'int') }}) AS drs_open_fraction,
     MAX(gear) AS max_gear,
     AVG({{ f1_cast('(gear <= 3)', 'int') }}) AS low_gear_fraction,

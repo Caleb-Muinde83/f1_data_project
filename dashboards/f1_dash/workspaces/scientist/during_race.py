@@ -41,8 +41,9 @@ def render(con):
             st.caption(f"{ctx.acronym(ctx.driver)}: no timed green-flag laps up to lap {lap} to score (SC/VSC, in and out laps are excluded).")
     with c2:
         remaining = max(total - lap, 0)
-        panel("Safety car hazard with laps remaining", "estimated", source="fct_safety_car_hazard")
-        hz = data.sc_hazard(con, ctx.circuit_key) if ctx.circuit_key is not None else data.sc_hazard(con)
+        panel("Safety car hazard with laps remaining", "estimated", source="fct_safety_car_hazard_asof",
+              note="Built only from races that started before this one, so the neutralisation in the replay is not in it.")
+        hz = data.sc_hazard(con, ctx.circuit_key, as_of_session_key=ctx.session_key)
         if not hz.empty:
             near = hz.iloc[(hz["laps_remaining"] - remaining).abs().argsort()[:1]]
             st.caption(f"{remaining} laps remain; nearest modelled horizon: {int(near.iloc[0].laps_remaining)} laps.")

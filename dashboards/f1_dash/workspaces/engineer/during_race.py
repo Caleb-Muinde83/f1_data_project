@@ -45,12 +45,20 @@ def render(con):
             st.caption("No alerts for the focus driver up to this lap.")
         for sev, l, msg in alerts[-8:]:
             st.markdown(f'<div class="f1-alert {"crit" if sev == "crit" else ""}">{msg}</div>', unsafe_allow_html=True)
-        panel("Team radio so far", "measured", source="fct_radio_messages (speech-to-text)")
-        if radio.empty:
-            st.caption("No transcripts. Enable `transcribe_radio` in the DAG and `enable_radio_transcripts` in dbt.")
+        # speech-to-text is a model's reading of noisy audio, not a measurement: badge it as an estimate
+        panel("Team radio so far", "estimated", source="fct_radio_messages (speech-to-text)")
+        clips, transcribed = data.radio_coverage(con, ctx.session_key)
+        if clips == 0:
+            st.caption("OpenF1 lists no team-radio clips for this session, so there is nothing to transcribe or show.")
+        elif transcribed == 0:
+            st.caption(f"{clips} team-radio clips exist for this session but none has a usable transcript. Enable `transcribe_radio` in the DAG and `enable_radio_transcripts` in dbt.")
         else:
-            mine = radio[(radio.lap_number <= lap) & (radio.driver_name.notna())]
-            st.dataframe(mine[["lap_number", "driver_name", "transcript"]].tail(8), width="stretch", hide_index=True)
+            mine = radio[(radio.lap_number <= lap) & (radio.driver_name.notna()) & (radio.transcript.fillna("").str.strip() != "")]
+            if mine.empty:
+                st.caption(f"{transcribed} of {clips} clips have a usable transcript; none up to this lap.")
+            else:
+                st.caption(f"Last 8 transcripts of the session up to this lap (all drivers; {transcribed} of {clips} clips transcribed). Speech-to-text can be wrong.")
+                st.dataframe(mine[["lap_number", "driver_name", "transcript"]].tail(8), width="stretch", hide_index=True)
 
     panel("Track status and incidents so far", "measured", source="fct_lap_incidents")
     inc = data.incident_summary(con, ctx.session_key)

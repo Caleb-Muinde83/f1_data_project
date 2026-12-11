@@ -196,3 +196,36 @@ def test_a_five_minute_retirement_lap_does_not_flatten_the_anomaly_chart():
     fig = charts.anomaly_fig(df)
     ys = [float(v) for t in fig.data for v in t.y]
     assert max(ys) <= 12 and 60.0 in [float(c[0]) for t in fig.data for c in t.customdata]     # drawn clipped, hover keeps the true score
+
+
+def _retired_driver_laps():
+    """A driver who stopped on lap 5: the retirement lap has no stint (OpenF1 stint ranges end on the last completed lap)."""
+    return pd.DataFrame({"driver_number": 3, "lap_number": [1, 2, 3, 4, 5], "stint_number": [1, 1, 1, 1, np.nan], "tyre_compound": ["SOFT"] * 4 + [None],
+                         "tyre_age_this_lap": [1, 2, 3, 4, np.nan], "is_representative_lap": [False, True, True, True, False],
+                         "fuel_corrected_lap_time_seconds": [None, 90.0, 90.1, 90.2, None], "lap_time_seconds": [100.0, 90.0, 90.1, 90.2, None]})
+
+
+def test_fit_diagnostics_does_not_crash_on_the_lap_a_driver_retires_on():
+    msg = insights.fit_diagnostics(_retired_driver_laps(), 3, upto_lap=5)
+    assert "stint 1" in msg and "SOFT" in msg                         # the current stint is the last one that has a stint_number
+
+
+def test_fit_diagnostics_with_no_lap_inside_a_stint_says_so():
+    laps = _retired_driver_laps().assign(stint_number=np.nan)
+    assert "none of them inside a recorded stint" in insights.fit_diagnostics(laps, 3, upto_lap=5)
+
+
+def test_stint_projection_uses_the_last_stint_when_the_final_lap_has_none():
+    laps = _retired_driver_laps()
+    assert insights.fit_stint_degradation(laps, 3, upto_lap=5, min_points=3) is not None     # was None: NaN == NaN selected no laps
+
+
+def test_engineering_alerts_show_only_the_focus_drivers_penalties():
+    laps = pd.DataFrame({"driver_number": 3, "lap_number": [1, 2], "delta_to_driver_median_seconds": [0.0, 0.0], "is_in_lap": False,
+                         "is_out_lap": False, "track_status": "GREEN"})
+    pen = pd.DataFrame({"lap_number": [4, 5, 6], "driver_number": [31, 3, np.nan], "penalty_type": ["TIME PENALTY"] * 3, "reason": ["A", "B", "C"]})
+    out = insights.engineering_alerts(laps, pen, pd.DataFrame(), 3, upto_lap=10)
+    texts = [t for _, _, t in out]
+    assert len(texts) == 2 and any("(TIME PENALTY) - B" in t for t in texts)         # driver 31's penalty (lap 4) is not shown
+    assert not any(" - A" in t for t in texts)
+    assert any(t.endswith("[driver not identified in the message]") for t in texts)  # a penalty with no driver is kept, and says so

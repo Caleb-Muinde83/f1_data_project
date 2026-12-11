@@ -3,8 +3,23 @@ from statistics import median
 from .model import CompoundModel, RaceContext
 
 
-def load_inputs(con, session_key: int, driver_number: int = None, total_laps: int = None, overrides: dict = None):
+ASOF_TABLES = ("fct_pit_loss_asof", "fct_safety_car_hazard_asof")
+
+
+def _have_asof_tables(con) -> bool:
+    """True when both leakage-safe marts exist in this warehouse (they are new: an older warehouse has only the all-races marts)."""
+    n = con.execute("SELECT COUNT(DISTINCT table_name) FROM information_schema.tables WHERE table_name IN (?, ?)", list(ASOF_TABLES)).fetchone()[0]
+    return n == len(ASOF_TABLES)
+
+
+def load_inputs(con, session_key: int, driver_number: int = None, total_laps: int = None, overrides: dict = None, as_of_session_key: int = None):
+    """Simulator inputs. Pace models come from `session_key` (the session being calibrated on). Pit loss, neutralised-stop discount and safety-car
+    hazard describe the circuit and must be known BEFORE the race being analysed, so they come from the leakage-safe as-of marts keyed by
+    `as_of_session_key` (the target session; defaults to `session_key`, which is right for a post-race, in-sample run). An older warehouse without
+    those marts falls back to the all-races marts, which include this race and later ones: provenance says so loudly."""
     prov, overrides = {}, overrides or {}
+    as_of = session_key if as_of_session_key is None else as_of_session_key
+    asof = _have_asof_tables(con)
     sess = con.execute("SELECT circuit_key FROM dim_sessions WHERE session_key = ?", [session_key]).fetchone()
     if sess is None:
         raise ValueError(f"session {session_key} not found in dim_sessions")
@@ -34,18 +49,32 @@ def load_inputs(con, session_key: int, driver_number: int = None, total_laps: in
         models[comp] = CompoundModel(float(pace), float(deg))
         prov.setdefault(f"{comp}.model", f"measured: {how}")
 
-    pl = con.execute("SELECT median_green_time_lost_seconds, median_green_pit_lane_time_seconds, neutralisation_discount_ratio "
-                     "FROM fct_pit_loss_by_circuit WHERE circuit_key = ?", [circuit]).fetchone()
+    if asof:
+        pl = con.execute("SELECT median_green_time_lost_seconds, median_green_pit_lane_time_seconds, neutralisation_discount_ratio "
+                         "FROM fct_pit_loss_asof WHERE as_of_session_key = ?", [as_of]).fetchone()
+        sc = con.execute("SELECT shrunk_hazard_per_lap, avg_duration_laps, low_sample, races_observed FROM fct_safety_car_hazard_asof "
+                         "WHERE as_of_session_key = ? AND track_status = 'SC' AND laps_remaining = 5", [as_of]).fetchone()
+        basis = f"as of session {as_of}: only earlier sessions"
+    else:
+        pl = con.execute("SELECT median_green_time_lost_seconds, median_green_pit_lane_time_seconds, neutralisation_discount_ratio "
+                         "FROM fct_pit_loss_by_circuit WHERE circuit_key = ?", [circuit]).fetchone()
+        # the all-races table's column set is not relied on beyond the three that always existed: no race count is needed on this path
+        sc = con.execute("SELECT shrunk_hazard_per_lap, avg_duration_laps, low_sample, NULL FROM fct_safety_car_hazard "
+                         "WHERE circuit_key = ? AND track_status = 'SC' AND laps_remaining = 5", [circuit]).fetchone()
+        basis = "LEGACY all-races marts: INCLUDE this race and later ones (build fct_pit_loss_asof and fct_safety_car_hazard_asof)"
     pit_loss = pl[0] if pl and pl[0] is not None else (pl[1] if pl and pl[1] is not None else None)
-    prov["pit_loss"] = "measured: circuit median" if pit_loss is not None else "FALLBACK default 22.0 s"
+    prov["pit_loss"] = f"measured: circuit median, {basis}" if pit_loss is not None else "FALLBACK default 22.0 s" + (" (no earlier stop at this circuit)" if asof else "")
     discount = pl[2] if pl and pl[2] is not None else None
     prov["neutralised_pit_discount"] = "measured" if discount is not None else "FALLBACK default 0.5 (no neutralised stops observed)"
 
-    sc = con.execute("SELECT shrunk_hazard_per_lap, avg_duration_laps, low_sample FROM fct_safety_car_hazard "
-                     "WHERE circuit_key = ? AND track_status = 'SC' AND laps_remaining = 5", [circuit]).fetchone()
     hazard = sc[0] if sc and sc[0] is not None else 0.0
     duration = sc[1] if sc and sc[1] is not None else 3.0
-    prov["sc_hazard"] = ("measured, LOW SAMPLE (shrunk toward all-circuit rate)" if sc and sc[2] else "measured") if sc else "FALLBACK 0 (no data)"
+    if not sc or sc[0] is None:
+        prov["sc_hazard"] = "FALLBACK 0 (no data" + (": nothing before this session)" if asof else ")")
+    elif sc[3] == 0:
+        prov["sc_hazard"] = f"measured: all-circuit rate, no earlier race at this circuit ({basis})"
+    else:
+        prov["sc_hazard"] = ("measured, LOW SAMPLE (shrunk toward all-circuit rate)" if sc[2] else "measured") + f", {basis}"
     prov["sc_duration"] = "measured" if sc and sc[1] is not None else "FALLBACK 3.0 laps"
 
     ctx = RaceContext(
