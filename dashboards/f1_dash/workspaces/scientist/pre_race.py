@@ -23,7 +23,7 @@ def render(con):
     else:
         slot = int(g.iloc[0].grid)
         window = st.slider("Grid window (+- places)", 0, 3, 1, key="ds_pre_win")
-        history = data.grid_finish_history(con, ctx.target_start)
+        history = data.grid_finish_history(con, ctx.target_start, ctx.target_type)
         dist = insights.grid_baseline(history, slot, window)
         if dist.empty:
             earlier = len(data.prior_races_at_circuit(con, ctx.circuit_key, ctx.target_start)) if ctx.circuit_key is not None else 0
@@ -53,7 +53,10 @@ def render(con):
         else:
             good = cp[insights.usable_pace_fits(cp)]
             st.caption(f"{len(cp) - len(good)} of {len(cp)} fits hidden as unusable (few clean laps, pace far off the session's best, or implausible slope).")
-            st.dataframe(good.drop(columns=["session_key"]), width="stretch", hide_index=True) if not good.empty else st.caption("No usable fits yet.")
+            st.dataframe(insights.pace_fit_table(good), width="stretch", hide_index=True) if not good.empty else st.caption("No usable fits yet.")
+            if not good.empty and good["is_fresh_pace_extrapolated"].any():
+                st.caption("'age_0_is_extrapolated' marks fits whose clean laps start at a later tyre age: their pace at age 0 lies beyond the data (the simulator uses it as the "
+                           "compound's base pace, so treat those inputs with care).")
 
     hist = data.prior_races_at_circuit(con, ctx.circuit_key, ctx.target_start) if ctx.circuit_key is not None else prior.head(0)
     if ctx.is_race and (not prior.empty or not hist.empty):

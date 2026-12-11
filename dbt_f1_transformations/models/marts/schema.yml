@@ -56,6 +56,8 @@ models:
           - accepted_values:
               arguments: {values: ['SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET', 'UNKNOWN', 'TEST_UNKNOWN']}
               config: {severity: warn}
+      - name: is_restart_lap
+        description: "One of the var restart_laps_excluded laps after a neutralisation ended for this driver; GREEN but never representative."
       - name: fuel_corrected_lap_time_seconds
         description: "ASSUMPTION-DRIVEN: lap time minus var fuel_effect_seconds_per_lap x laps remaining. Race/Sprint only."
 
@@ -192,9 +194,20 @@ models:
     description: "Team radio recording metadata (no transcription)."
 
   - name: fct_compound_pace_model
-    description: "Per driver per compound: fresh-tyre pace, degradation slope and r-squared from clean fuel-corrected laps. Input to the strategy simulator."
+    description: "Per driver per compound: pace at tyre age 0, degradation slope and r-squared from clean fuel-corrected laps. Input to the strategy simulator. UNKNOWN compounds are not fitted."
     data_tests:
       - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, tyre_compound]}}
+    columns:
+      - name: fresh_tyre_pace_seconds
+        description: "The fitted line at tyre age 0. An extrapolation when is_fresh_pace_extrapolated."
+      - name: is_fresh_pace_extrapolated
+        description: "TRUE when the first clean lap of the fit is older than var fresh_pace_extrapolation_tolerance_laps: the age-0 pace lies outside the observed ages."
+        data_tests: [not_null]
+      - name: pace_at_first_observed_age_seconds
+        description: "The fitted line at min_tyre_age: the pace the fit actually saw, not extrapolated."
+      - name: tyre_compound
+        data_tests:
+          - accepted_values: {arguments: {values: ['SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET']}}
 
   - name: fct_pit_loss_by_circuit
     description: "Typical pit stop cost per circuit, split into green-flag and neutralised stops."
@@ -216,6 +229,9 @@ models:
       - name: strategy_type
         data_tests:
           - accepted_values: {arguments: {values: ['UNDERCUT', 'OVERCUT', 'SAME_LAP']}}
+      - name: any_slow_stop
+        description: "TRUE when either car's stop was a slow stop (fct_pit_stops.is_slow_stop): the stop, not the strategy, decided the outcome."
+        data_tests: [not_null]
 
   - name: fct_safety_car_events
     description: "SC / VSC / red periods in Race sessions with the race laps they covered."

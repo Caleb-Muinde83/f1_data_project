@@ -26,6 +26,11 @@ class Context:
     def is_race(self) -> bool:
         return self.session_type in ("Race", "Sprint")
 
+    @property
+    def target_type(self) -> str:
+        """'Race' or 'Sprint': the kind of session the pre-race pages prepare for (the selected one when it is a race, else the weekend's Race)."""
+        return self.session_type if self.is_race else "Race"
+
     def acronym(self, driver_number) -> str:
         m = self.drivers[self.drivers.driver_number == driver_number]
         return m.iloc[0].driver_acronym if not m.empty else str(driver_number)
