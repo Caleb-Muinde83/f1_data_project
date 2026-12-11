@@ -1,0 +1,66 @@
+graph TD
+    %% Source Level
+    API[<b>OpenF1 REST API</b><br/>18 Endpoints] 
+    
+    %% Ingestion Level
+    subgraph Orchestration_Layer ["<b>Ingestion & Orchestration (Airflow)</b>"]
+        AF_Hook[Custom OpenF1 Hook]
+        AF_Ext[Universal Extractor Module]
+        AF_Pool[Airflow Pool: 2 Slots]
+    end
+
+    %% Storage Level
+    subgraph Data_Lake ["<b>Data Lake (Raw Storage)</b>"]
+        Raw_JSON[<b>Raw JSON Files</b><br/>Partitioned by Session/Date]
+        Local_Logs[Local logs/ folder]
+        GCS[Google Cloud Storage]
+    end
+
+    %% Transformation Level
+    subgraph DBT_Transformation_Layers ["<b>dbt Transformation Layer (DuckDB/BigQuery)</b>"]
+        
+        subgraph Staging_Layer ["<b>Staging Models (stg_*)</b>"]
+            direction TB
+            S_Drivers[stg_drivers]
+            S_Laps[stg_laps]
+            S_Weather[stg_weather]
+            S_Results[stg_session_result]
+            S_Overtakes[stg_overtakes]
+        end
+
+        subgraph Intermediate_Layer ["<b>Intermediate Models (int_*)</b>"]
+            direction TB
+            Int_Telemetry[int_driver_lap_telemetry]
+        end
+
+        subgraph Marts_Layer ["<b>Marts Models (fct_ / dim_ )</b>"]
+            direction TB
+            Dim_Drivers[<b>dim_drivers</b><br/>Master Driver Dimensions]
+            Fct_Results[<b>fct_race_results</b><br/>Session Leaderboards]
+            Fct_Overtakes[<b>fct_overtakes</b><br/>Attacker vs Defender]
+            Fct_Weather[<b>fct_weather_impact</b><br/>ASOF Join Analysis]
+        end
+    end
+
+    %% Consumption Level
+    BI[<b>BI & Analytics</b><br/>DBeaver, Looker, VS Code Client]
+
+    %% Data Movement Connections
+    API -->|s44| AF_Hook
+    AF_Hook -->|s45| AF_Ext
+    AF_Ext -->|s46| Local_Logs
+    AF_Ext -->|s47| GCS
+    
+    Local_Logs -->|s48| S_Drivers & S_Laps & S_Weather & S_Results & S_Overtakes
+    GCS -->|s49| S_Drivers & S_Laps & S_Weather & S_Results & S_Overtakes
+
+    S_Drivers -->|s50| Dim_Drivers
+    S_Drivers -->|s51| Fct_Results & Fct_Overtakes & Fct_Weather
+    S_Laps -->|s52| Int_Telemetry & Fct_Weather
+    S_Weather -->|s53| Fct_Weather
+    S_Results -->|s54| Fct_Results
+    S_Overtakes -->|s55| Fct_Overtakes
+    
+    Dim_Drivers -->|s56| Fct_Results & Fct_Overtakes & Fct_Weather
+    
+    Marts_Layer -->|s57| BI

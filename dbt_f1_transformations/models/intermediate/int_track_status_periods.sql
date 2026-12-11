@@ -5,6 +5,8 @@
   next event of the same stream (or at the session end if no closing message exists).
     SC  : starts 'SAFETY CAR DEPLOYED',          ends 'SAFETY CAR IN THIS LAP'
     VSC : starts 'VIRTUAL SAFETY CAR DEPLOYED',  ends 'VIRTUAL SAFETY CAR ENDING'
+          (the 2026 feed words it 'VSC DEPLOYED' / 'VSC ENDING': Montreal 2026 had three VSCs that produced no period at all under the long wording,
+           so every car looked to be on a green-flag lap while the field ran 27 s slower; both wordings are matched)
     RED : starts on a track-wide RED flag,       ends on the next track-wide GREEN/CLEAR flag
   SUPERSEDING: a VSC that is upgraded to a Safety Car (or a red flag), or an SC followed by a red flag, ends when the MORE SEVERE period starts. Real
   data (2024 Shanghai): 'VIRTUAL SAFETY CAR DEPLOYED', then 'SAFETY CAR DEPLOYED' 4 minutes later and no 'VIRTUAL SAFETY CAR ENDING' at all.
@@ -20,7 +22,7 @@ classified AS (
         session_key,
         race_control_timestamp AS ts,
         CASE
-            WHEN upper(message) LIKE 'VIRTUAL SAFETY CAR%' THEN 'VSC'
+            WHEN upper(message) LIKE 'VIRTUAL SAFETY CAR%' OR upper(message) LIKE 'VSC %' THEN 'VSC'
             WHEN upper(message) LIKE 'SAFETY CAR%' THEN 'SC'
             WHEN upper(flag) = 'RED' AND coalesce(upper(scope), 'TRACK') = 'TRACK' THEN 'RED'
             WHEN upper(flag) IN ('GREEN', 'CLEAR') AND coalesce(upper(scope), 'TRACK') = 'TRACK' THEN 'RED'

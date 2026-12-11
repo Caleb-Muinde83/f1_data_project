@@ -163,8 +163,9 @@ for key, mk, stype, sname, start in SESSIONS:
         for lap_, msg_ in ((4, "VIRTUAL SAFETY CAR DEPLOYED"), (5, "SAFETY CAR DEPLOYED"), (6, "SAFETY CAR IN THIS LAP")):
             rc.append({"session_key": key, "meeting_key": mk, "date": iso(starts[(1, lap_)] + timedelta(seconds=5)), "category": "SafetyCar", "flag": None, "scope": "Track",
                        "message": msg_, "lap_number": lap_, "driver_number": None, "sector": None})
+        # the 2026 wording ('VSC DEPLOYED', real data: Montreal 2026) must make a period too; left unclosed on purpose (the cap logic is tested on it)
         rc.append({"session_key": key, "meeting_key": mk, "date": iso(starts[(1, 10)] + timedelta(seconds=10)), "category": "SafetyCar", "flag": None, "scope": "Track",
-                   "message": "VIRTUAL SAFETY CAR DEPLOYED", "lap_number": 10, "driver_number": None, "sector": None})
+                   "message": "VSC DEPLOYED", "lap_number": 10, "driver_number": None, "sector": None})
     save("race_control", key, rc)
     # results
     res = []

@@ -2,6 +2,7 @@
 import os
 import duckdb
 import pandas as pd
+from .charts._common import compound_label
 
 DEFAULT_DB = os.environ.get("F1_DUCKDB_PATH", "f1_local_warehouse.duckdb")
 
@@ -66,23 +67,49 @@ def lap_pace(con, session_key: int):
         WHERE l.session_key = ? AND l.lap_time_seconds IS NOT NULL""", [session_key])
 
 
-def stints(con, session_key: int):
-    return q(con, """SELECT d.driver_acronym AS driver, s.stint_number, s.tyre_compound, s.first_lap, s.last_lap,
+# A driver who never set a lap time has nothing to show on a stint or pit chart. OpenF1 can still list a stint (or even a lap row with no time) for a car that
+# did not start (real data, Shanghai 2026: NOR, PIA, BOR and ALB), so the filter is "classified DNS, or no timed lap at all", not either test alone.
+_STARTED = """AND NOT EXISTS (SELECT 1 FROM fct_race_results r WHERE r.session_key = {a}.session_key AND r.driver_number = {a}.driver_number AND r.classification_status = 'DNS')
+        AND EXISTS (SELECT 1 FROM fct_lap_performance lp WHERE lp.session_key = {a}.session_key AND lp.driver_number = {a}.driver_number AND lp.lap_time_seconds IS NOT NULL)"""
+
+
+def dns_drivers(con, session_key: int) -> list:
+    """Acronyms of the drivers who did not start the session (classified DNS, or no timed lap at all). Race and Sprint only: in practice and
+    qualifying a driver with no timed lap is just a driver who stayed in the garage."""
+    df = q(con, """SELECT DISTINCT d.driver_acronym AS driver FROM dim_driver_session d JOIN dim_sessions s USING (session_key)
+        WHERE d.session_key = ? AND s.session_type IN ('Race', 'Sprint')
+          AND (EXISTS (SELECT 1 FROM fct_race_results r WHERE r.session_key = d.session_key AND r.driver_number = d.driver_number AND r.classification_status = 'DNS')
+               OR NOT EXISTS (SELECT 1 FROM fct_lap_performance lp WHERE lp.session_key = d.session_key AND lp.driver_number = d.driver_number AND lp.lap_time_seconds IS NOT NULL))
+        ORDER BY 1""", [session_key])
+    return [str(v) for v in df["driver"].dropna()]
+
+
+def stints(con, session_key: int, include_dns: bool = False):
+    """One row per stint. Drivers who did not start are left out (`dns_drivers` names them) unless `include_dns`."""
+    guard = "" if include_dns else _STARTED.format(a="s")
+    return q(con, f"""SELECT d.driver_acronym AS driver, s.stint_number, s.tyre_compound, s.first_lap, s.last_lap,
         s.stint_length_laps, s.avg_representative_lap_seconds, s.degradation_seconds_per_lap
         FROM fct_stints s LEFT JOIN dim_driver_session d USING (session_key, driver_number)
-        WHERE s.session_key = ? ORDER BY d.driver_acronym, s.stint_number""", [session_key])
+        WHERE s.session_key = ? {guard} ORDER BY d.driver_acronym, s.stint_number""", [session_key])
 
 
-def pit_stops(con, session_key: int):
-    return q(con, """SELECT d.driver_acronym AS driver, p.stop_number, p.lap_number, p.compound_before, p.compound_after,
-        p.pit_lane_time_seconds, p.stationary_time_seconds, p.time_lost_seconds, p.net_positions_gained, p.is_under_neutralisation, p.is_slow_stop
+def pit_stops(con, session_key: int, include_dns: bool = False):
+    """One row per pit stop. `time_lost_seconds` is NULL for a stop under SC/VSC/red: the in- and out-laps are slow for everybody there, so the figure
+    is not the cost of the stop (it stays in the warehouse for the pit-loss medians, which keep the two kinds apart). Drivers who did not start are left out."""
+    guard = "" if include_dns else _STARTED.format(a="p")
+    return q(con, f"""SELECT d.driver_acronym AS driver, p.stop_number, p.lap_number, p.compound_before, p.compound_after,
+        p.pit_lane_time_seconds, p.stationary_time_seconds,
+        CASE WHEN COALESCE(p.is_under_neutralisation, FALSE) THEN NULL ELSE p.time_lost_seconds END AS time_lost_seconds,
+        p.net_positions_gained, p.is_under_neutralisation, p.is_slow_stop
         FROM fct_pit_stops p LEFT JOIN dim_driver_session d USING (session_key, driver_number)
-        WHERE p.session_key = ? ORDER BY p.lap_number, d.driver_acronym""", [session_key])
+        WHERE p.session_key = ? {guard} ORDER BY p.lap_number, d.driver_acronym""", [session_key])
 
 
 def undercuts(con, session_key: int):
-    return q(con, """SELECT a.driver_acronym AS attacker, dd.driver_acronym AS defender, u.strategy_type, u.attacker_stop_lap,
-        u.defender_stop_lap, u.gap_before_seconds, u.gap_after_seconds, u.gap_swing_seconds, u.attacker_ahead_after, u.any_neutralisation
+    """Undercut / overcut pairs. `any_slow_stop` (a slow stop in either car) is new: a warehouse built before it reports FALSE for every row."""
+    slow = "u.any_slow_stop" if column_exists(con, "fct_undercut_overcut", "any_slow_stop") else "FALSE AS any_slow_stop"
+    return q(con, f"""SELECT a.driver_acronym AS attacker, dd.driver_acronym AS defender, u.strategy_type, u.attacker_stop_lap,
+        u.defender_stop_lap, u.gap_before_seconds, u.gap_after_seconds, u.gap_swing_seconds, u.attacker_ahead_after, u.any_neutralisation, {slow}
         FROM fct_undercut_overcut u
         LEFT JOIN dim_driver_session a ON a.session_key = u.session_key AND a.driver_number = u.attacker_driver_number
         LEFT JOIN dim_driver_session dd ON dd.session_key = u.session_key AND dd.driver_number = u.defender_driver_number
@@ -102,13 +129,37 @@ def delta_trace(con, session_key: int):
 
 
 def corners(con, session_key: int):
-    return q(con, """SELECT c.corner_number, c.apex_distance_m, c.reference_apex_speed_kph, c.turn_angle_deg, c.turn_direction, c.speed_class,
+    """Per driver per detected corner. In a Race or Sprint it averages the driver's representative, complete laps. In Qualifying and practice it uses
+    each driver's FASTEST complete lap instead: those sessions mix push laps with cool-down, out- and in-laps (the representative flag cannot tell them
+    apart there, see int_lap_context), and an average over all of them says nothing about how the driver took the corner on a push lap.
+    `laps_used` is the number of laps behind each value and `corner_basis` says which basis was used."""
+    sk = int(session_key)                      # an integer, so it can sit in the SQL text safely (the query uses it three times)
+    kind = q(con, "SELECT session_type FROM dim_sessions WHERE session_key = ?", [sk])
+    if (not kind.empty) and kind.iloc[0, 0] in ("Race", "Sprint"):
+        basis = "average of representative laps"
+        used = f"SELECT DISTINCT driver_number, lap_number FROM fct_corner_performance WHERE session_key = {sk} AND is_representative_lap AND is_complete_lap"
+    else:
+        basis = "fastest lap"
+        used = f"""SELECT cp.driver_number, cp.lap_number
+            FROM (SELECT DISTINCT driver_number, lap_number FROM fct_corner_performance WHERE session_key = {sk} AND is_complete_lap) cp
+            JOIN fct_lap_performance lp ON lp.session_key = {sk} AND lp.driver_number = cp.driver_number AND lp.lap_number = cp.lap_number
+            WHERE lp.lap_time_seconds IS NOT NULL
+            QUALIFY ROW_NUMBER() OVER (PARTITION BY cp.driver_number ORDER BY lp.lap_time_seconds) = 1"""
+    return q(con, f"""WITH used AS ({used})
+        SELECT c.corner_number, c.apex_distance_m, c.reference_apex_speed_kph, c.turn_angle_deg, c.turn_direction, c.speed_class,
         d.driver_acronym AS driver, ROUND(AVG(p.apex_speed_kph), 1) AS avg_apex_kph, ROUND(AVG(p.entry_speed_kph), 1) AS avg_entry_kph,
-        ROUND(AVG(p.brake_to_apex_distance_m), 0) AS avg_brake_to_apex_m
+        ROUND(AVG(p.brake_to_apex_distance_m), 0) AS avg_brake_to_apex_m, COUNT(DISTINCT p.lap_number) AS laps_used, '{basis}' AS corner_basis
         FROM dim_session_corners c
-        LEFT JOIN fct_corner_performance p ON p.session_key = c.session_key AND p.corner_number = c.corner_number AND p.is_representative_lap AND p.is_complete_lap
+        LEFT JOIN (SELECT p0.* FROM fct_corner_performance p0 JOIN used u ON u.driver_number = p0.driver_number AND u.lap_number = p0.lap_number
+                   WHERE p0.session_key = {sk}) p ON p.session_key = c.session_key AND p.corner_number = c.corner_number
         LEFT JOIN dim_driver_session d ON d.session_key = p.session_key AND d.driver_number = p.driver_number
-        WHERE c.session_key = ? GROUP BY ALL ORDER BY c.corner_number, d.driver_acronym""", [session_key])
+        WHERE c.session_key = {sk} GROUP BY ALL ORDER BY c.corner_number, d.driver_acronym""")
+
+
+def column_exists(con, table: str, column: str) -> bool:
+    """True when the table or view has the column (a warehouse built before a new column was added does not)."""
+    n = con.execute("SELECT COUNT(*) FROM information_schema.columns WHERE table_name = ? AND column_name = ?", [table, column]).fetchone()[0]
+    return n > 0
 
 
 def has_tables(con, *names: str) -> bool:
@@ -203,11 +254,12 @@ def qualifying_results(con, session_keys):
         WHERE r.session_key IN ({ph}) AND s.session_type = 'Qualifying' ORDER BY s.session_start_time, r.final_position""", list(session_keys))
 
 
-def grid_finish_history(con, before_ts):
-    """(grid, finish) pairs of completed races BEFORE the target race: the base rate for finishing-position probabilities."""
+def grid_finish_history(con, before_ts, session_type: str = "Race"):
+    """(grid, finish) pairs of completed sessions of the SAME KIND (Race or Sprint) BEFORE the target: the base rate for finishing-position probabilities.
+    A Sprint is 19 laps with its own scoring and rarely sees a retirement or a pit stop, so a Sprint is not scored against a base rate built from Races."""
     return q(con, """SELECT r.session_key, r.grid_position, r.final_position, r.classification_status
         FROM fct_race_results r JOIN dim_sessions s USING (session_key)
-        WHERE s.session_type = 'Race' AND s.session_start_time < ? AND r.grid_position IS NOT NULL""", [before_ts])
+        WHERE s.session_type = ? AND s.session_start_time < ? AND r.grid_position IS NOT NULL""", [session_type, before_ts])
 
 
 def starting_grid(con, session_key: int):
@@ -217,14 +269,19 @@ def starting_grid(con, session_key: int):
 
 
 def compound_pace(con, session_keys):
+    """Fitted pace per driver per compound. `is_fresh_pace_extrapolated` / `pace_at_first_observed_age_seconds` are new columns: a warehouse built before them
+    gets them derived here (extrapolated when the first clean lap is older than 3 laps). Compounds OpenF1 does not name are never returned."""
     if not len(session_keys):
         return pd.DataFrame()
     ph = ",".join("?" * len(session_keys))
+    has_new = column_exists(con, "fct_compound_pace_model", "is_fresh_pace_extrapolated")
+    extra = ("c.is_fresh_pace_extrapolated, c.pace_at_first_observed_age_seconds" if has_new else
+             "(c.min_tyre_age > 3) AS is_fresh_pace_extrapolated, c.fresh_tyre_pace_seconds + c.degradation_seconds_per_lap * c.min_tyre_age AS pace_at_first_observed_age_seconds")
     return q(con, f"""SELECT c.session_key, s.session_name, d.driver_acronym AS driver, c.tyre_compound, c.clean_laps, c.fresh_tyre_pace_seconds,
-        c.degradation_seconds_per_lap, c.r_squared, c.min_tyre_age, c.max_tyre_age
+        c.degradation_seconds_per_lap, c.r_squared, c.min_tyre_age, c.max_tyre_age, {extra}
         FROM fct_compound_pace_model c JOIN dim_sessions s USING (session_key)
         LEFT JOIN dim_driver_session d USING (session_key, driver_number)
-        WHERE c.session_key IN ({ph}) ORDER BY s.session_start_time, d.driver_acronym, c.tyre_compound""", list(session_keys))
+        WHERE c.session_key IN ({ph}) AND c.tyre_compound NOT IN ('UNKNOWN', 'TEST_UNKNOWN') ORDER BY s.session_start_time, d.driver_acronym, c.tyre_compound""", list(session_keys))
 
 
 def weather_by_lap(con, session_keys):
@@ -253,10 +310,12 @@ def constructor_standings(con, session_key: int):
 # Timing, telemetry and events (used by all three roles)
 # ---------------------------------------------------------------------------------------------------------------------
 def lap_table(con, session_key: int):
-    """One row per driver per lap with timing, gaps, tyre and track state (the analyst's central table)."""
-    return q(con, """SELECT d.driver_acronym AS driver, d.team_name AS team, l.driver_number, l.lap_number, l.lap_time_seconds,
+    """One row per driver per lap with timing, gaps, tyre and track state (the analyst's central table). `is_restart_lap` is FALSE everywhere on a
+    warehouse built before that flag existed."""
+    restart = "l.is_restart_lap" if column_exists(con, "fct_lap_performance", "is_restart_lap") else "FALSE AS is_restart_lap"
+    return q(con, f"""SELECT d.driver_acronym AS driver, d.team_name AS team, l.driver_number, l.lap_number, l.lap_time_seconds,
         l.duration_sector_1 AS s1, l.duration_sector_2 AS s2, l.duration_sector_3 AS s3, l.speed_trap_st,
-        l.tyre_compound, l.tyre_age_this_lap, l.stint_number, l.track_status, l.is_in_lap, l.is_out_lap, l.is_representative_lap,
+        l.tyre_compound, l.tyre_age_this_lap, l.stint_number, l.track_status, l.is_in_lap, l.is_out_lap, {restart}, l.is_representative_lap,
         l.fuel_corrected_lap_time_seconds, l.delta_to_driver_median_seconds, l.delta_to_session_best_representative_seconds,
         l.position_end, l.gap_to_leader_end_seconds, l.gap_to_car_ahead_end_seconds, l.lap_start_ts
         FROM fct_lap_performance l LEFT JOIN dim_driver_session d USING (session_key, driver_number)
@@ -431,7 +490,7 @@ def race_events(con, session_key: int):
     if not ps.empty:
         under = ps["is_under_neutralisation"].fillna(False).map({True: " (under neutralisation)", False: ""})
         parts.append(pd.DataFrame({"lap": ps["lap_number"], "kind": "Pit stop", "driver": ps["driver"],
-                                   "detail": ps["compound_before"].astype(str) + " > " + ps["compound_after"].astype(str) + ", pit lane " + ps["pit_lane_time_seconds"].round(1).astype(str) + "s" + under}))
+                                   "detail": ps["compound_before"].map(compound_label) + " > " + ps["compound_after"].map(compound_label) + ", pit lane " + ps["pit_lane_time_seconds"].round(1).astype(str) + "s" + under}))
     rs = results(con, session_key)
     if not rs.empty:
         dnf = rs[rs["status"].isin(["DNF", "DSQ"]) & (rs["laps"] > 0)]

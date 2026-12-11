@@ -78,3 +78,22 @@ old leakage warning). Those fixes are verified only by reasoning, SQLite and by 
 
 Also verified outside the real engines: the four insights unit tests fail on the old code (same `IndexError`) and pass on the new; both as-of models match
 the original models and an independent reference in SQLite.
+
+
+## Batch C (applied after the review above)
+
+| Item | Change | Where |
+|---|---|---|
+| Restart-lap exclusion | `is_restart_lap` (var `restart_laps_excluded`, default 2) keeps the laps after an SC/VSC/red out of clean and representative laps, the slow-lap alerts and the anomaly screen | `int_lap_context`, `fct_lap_performance`, `insights.py` |
+| Row-based rolling average | rolling window is `window` laps on the full lap axis; the line is drawn only on laps that have a clean time | `charts/performance.py` |
+| DNS drivers in stint charts | stints and pit stops of drivers classified DNS, or with no timed lap, are dropped; a caption names them | `data.stints`, `data.pit_stops`, `data.dns_drivers` |
+| `time_lost_seconds` for neutralised stops | NULL in the dashboard queries (the warehouse keeps it for the pit-loss medians) | `data.pit_stops` |
+| Retired-driver projection / lap-count message | a retired driver gets a sentence instead of the stale stint projection; the diagnostic counts this driver's timed laps | `insights.retirement_note`, `fit_diagnostics` |
+| Degradation caption, extrapolated "fresh tyre pace" | one caption that says the slope is fuel-corrected; the age-0 pace is labelled and flagged when the clean laps start later (`is_fresh_pace_extrapolated`, `pace_at_first_observed_age_seconds`) | `workspaces/_common.py`, `fct_compound_pace_model`, `insights.pace_fit_table` |
+| Slow stops in undercut contests | `any_slow_stop` on `fct_undercut_overcut` plus a hide checkbox | model, `data.undercuts`, analyst post-race |
+| "Race lap" label | slider is "Replay lap (each car's own lap count)" with a help text about the leader's lap | `components/race_timeline.py` |
+| "Unknown" compound | one label "Unknown (not reported)" on every chart; UNKNOWN / TEST_UNKNOWN are not fitted in the compound model | `charts/_common.py`, `fct_compound_pace_model` |
+| Masked-share note on maps | caption with the share of masked distance bins under the circuit map | `insights.masked_note`, `components/telemetry.py` |
+| Corner averages in qualifying | qualifying and practice use each driver's fastest complete lap; the basis is stated | `data.corners` |
+| Finishing-position evaluation | scored on classified cars only, against a "finish = grid" benchmark; retirements compared as a count; base rate built from the same kind of session | `insights.evaluate_finishing`, `data.grid_finish_history` |
+| Doc counts | README counts updated to the measured ones | `README.md` |

@@ -10,7 +10,7 @@ The full step-by-step teaching text for this repository is in [`F1_Data_Engineer
 |---|---|---|
 | 1. Extract | An Airflow DAG calls the OpenF1 API through a custom hook, handling pagination and 422/429 retries | `airflow/dags/extract_openf1_dag.py`, `airflow/dags/modules/universal_extractor.py` |
 | 2. Load / stage | Each endpoint and session is written to a deterministic Parquet path (re-runs are idempotent), and a JSON manifest records every file's row count and size | `airflow/data/raw/`, `airflow/dags/modules/pipeline_utils.py` |
-| 3. Transform | `dbt build` turns the Parquet files into staging views, two intermediate models and 34 marts in DuckDB (BigQuery is supported through portable SQL) | `dbt_f1_transformations/` |
+| 3. Transform | `dbt build` turns the Parquet files into staging views, two intermediate models and 36 marts in DuckDB (BigQuery is supported through portable SQL) | `dbt_f1_transformations/` |
 | 4. Present | A Streamlit app reads the warehouse read-only; the strategy simulator and the semantic layer sit on the same marts | `dashboards/`, `analytics/`, `dbt_f1_transformations/models/semantic/` |
 
 Optional tasks in the same DAG upload raw files to Google Cloud Storage, transcribe team-radio audio into Parquet transcripts, and run dbt inside Airflow.
@@ -177,7 +177,7 @@ f1_data_project/
 │   │   ├── marts/core/       dim_drivers, dim_driver_session, dim_sessions, dim_circuits
 │   │   ├── marts/analytics/  fct_* marts and dim_session_corners
 │   │   └── semantic/         MetricFlow semantic models and metrics
-│   ├── tests/                24 singular tests plus a generic grain test
+│   ├── tests/                41 singular tests (7 of them run only on the CI fixtures) plus two generic tests
 │   └── ci/                   synthetic data generator, semantic check, BigQuery emulator runner
 ├── analytics/f1_strategy/    Monte Carlo strategy simulator and its tests
 ├── dashboards/               Streamlit app: data.py, charts/, components/, workspaces/
@@ -193,7 +193,7 @@ Navigation is organised by role (Race Engineer, Race Analyst, Race Data Scientis
 
 ## Verification status
 
-`make ci-test` was run on synthetic data and passes: Python unit tests (18 airflow, 12 strategy), 135 dbt nodes (56 models, 1 seed, 78 tests) on DuckDB 1.5.6 and 2.0.0, and 104 dashboard test cases.
+`make ci-test` was run on synthetic data and passes: Python unit tests (44 airflow, 16 strategy, 8 CI-script), 160 dbt nodes (58 models, 1 seed, 101 tests; 1 expected warning) on DuckDB 2.0.1 with dbt-duckdb 1.11, and 154 dashboard test cases. The BigQuery emulator comparison in `docs/ANALYTICS_GUIDE.md` was not re-run after the restart-lap, slow-stop and compound-model changes.
 
 Not verified: the Docker containers and dbt inside Airflow, real BigQuery, GCS and Composer, OpenTofu changes, real speech-to-text, and the full pipeline on real data. `docs/ANALYTICS_GUIDE.md` has the full table, and `docs/CHANGES.md` and `docs/ISSUES_CHECKLIST.md` record what real-data runs found and fixed.
 

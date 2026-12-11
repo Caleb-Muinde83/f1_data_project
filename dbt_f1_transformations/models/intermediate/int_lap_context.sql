@@ -244,15 +244,35 @@ enriched AS (
         ON l.session_key = g.session_key AND l.driver_number = g.driver_number AND l.lap_number = g.lap_number
 ),
 
+{# RESTART LAPS. The laps right after a neutralisation ends are not representative either: the field is bunched, tyres and brakes are cold and
+   the drivers are warming them up (real data, Shanghai 2026: three slow laps after a restart turned a flat stint into a -0.07 s/lap 'improvement'
+   under a least-squares fit). The period is labelled SC up to the lap in which 'in this lap' is issued, so the laps that follow are labelled GREEN.
+   A lap is a restart lap when it is not neutralised itself but one of this driver's previous `restart_laps_excluded` laps was. It keeps its
+   track_status (GREEN), it is only kept out of the clean/representative laps. Set the variable to 0 to switch it off. The frame counts this
+   driver's lap ROWS, which equals laps because every lap of a driver has a row. #}
+{% set restart_k = var('restart_laps_excluded', 2) | int %}
+with_restart AS (
+    SELECT
+        *,
+        {% if restart_k > 0 -%}
+        (neutralisation_status IS NULL
+         AND COALESCE(MAX(CASE WHEN neutralisation_status IS NOT NULL THEN 1 ELSE 0 END)
+                      OVER (PARTITION BY session_key, driver_number ORDER BY lap_number ROWS BETWEEN {{ restart_k }} PRECEDING AND 1 PRECEDING), 0) = 1)
+        {%- else -%}
+        FALSE
+        {%- endif %} AS is_restart_lap
+    FROM enriched
+),
+
 flagged AS (
     SELECT
         *,
         COALESCE(neutralisation_status, CASE WHEN has_yellow_flag THEN 'YELLOW' END, 'GREEN') AS track_status,
         (lap_number = 1) AS is_first_lap,
         (lap_duration IS NOT NULL AND lap_duration > 0
-            AND NOT is_in_lap AND NOT is_out_lap AND lap_number > 1
+            AND NOT is_in_lap AND NOT is_out_lap AND lap_number > 1 AND NOT is_restart_lap
             AND neutralisation_status IS NULL AND NOT has_yellow_flag) AS is_clean_candidate
-    FROM enriched
+    FROM with_restart
 ),
 
 with_medians AS (
@@ -271,7 +291,7 @@ SELECT
     duration_sector_1, duration_sector_2, duration_sector_3,
     speed_trap_i1, speed_trap_i2, speed_trap_st,
     stint_number, tyre_compound, tyre_age_this_lap,
-    is_first_lap, is_in_lap, is_out_lap, pit_lane_time_seconds,
+    is_first_lap, is_in_lap, is_out_lap, is_restart_lap, pit_lane_time_seconds,
     track_status, neutralisation_status, has_yellow_flag,
     (track_status = 'GREEN') AS is_green_flag_lap,
     weather_timestamp, air_temperature, track_temperature, humidity, wind_speed,

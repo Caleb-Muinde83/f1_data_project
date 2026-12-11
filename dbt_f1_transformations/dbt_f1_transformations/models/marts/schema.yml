@@ -1,0 +1,278 @@
+version: 2
+
+# Grain tests (unique_combination_of_columns) are ERRORS: a duplicated grain silently corrupts every downstream
+# aggregate. Plausibility checks live in tests/ and are warnings where real-world data can legitimately surprise.
+
+models:
+  - name: dim_drivers
+    description: "Latest known identity and team per driver number. For team at a point in time use dim_driver_session."
+    columns:
+      - name: driver_number
+        data_tests: [unique, not_null]
+      - name: full_name
+        data_tests: [not_null]
+
+  - name: dim_driver_session
+    description: "Driver identity and team for each session (keeps mid-season team changes)."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number]}}
+    columns:
+      - name: session_key
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_sessions'), field: session_key}}
+
+  - name: dim_sessions
+    description: "Every session enriched with its meeting and circuit."
+    columns:
+      - name: session_key
+        data_tests: [unique, not_null]
+      - name: session_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Practice', 'Qualifying', 'Race', 'Sprint', 'Sprint Qualifying', 'Sprint Shootout']
+              config: {severity: warn}
+
+  - name: dim_circuits
+    description: "One row per circuit. No corner geometry (not provided by OpenF1)."
+    columns:
+      - name: circuit_key
+        data_tests: [unique, not_null]
+
+  - name: fct_lap_performance
+    description: "Lap-level pace with tyre, track status and normalisation flags. Filter is_representative_lap for pace work."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, lap_number]}}
+    columns:
+      - name: session_key
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_sessions'), field: session_key}}
+      - name: track_status
+        data_tests:
+          - accepted_values: {arguments: {values: ['GREEN', 'YELLOW', 'VSC', 'SC', 'RED']}}
+      - name: tyre_compound
+        data_tests:
+          - accepted_values:
+              arguments: {values: ['SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET', 'UNKNOWN', 'TEST_UNKNOWN']}
+              config: {severity: warn}
+      - name: is_restart_lap
+        description: "One of the var restart_laps_excluded laps after a neutralisation ended for this driver; GREEN but never representative."
+      - name: fuel_corrected_lap_time_seconds
+        description: "ASSUMPTION-DRIVEN: lap time minus var fuel_effect_seconds_per_lap x laps remaining. Race/Sprint only."
+
+  - name: fct_fastest_laps
+    description: "Best lap, personal-best sectors, theoretical best lap and ranking per driver per session."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number]}}
+    columns:
+      - name: fastest_lap_time_seconds
+        data_tests: [not_null]
+      - name: theoretical_best_lap_seconds
+        description: "Sum of the driver's best three sectors (may be NULL if a sector time is missing)."
+      - name: is_overall_fastest_lap
+        description: "TRUE for the driver holding the session's fastest lap."
+
+  - name: fct_stints
+    description: "One row per stint with pace and tyre degradation (seconds lost per lap of tyre age)."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, stint_number]}}
+    columns:
+      - name: degradation_seconds_per_lap
+        description: "Regression slope over representative laps; NULL when fewer than var min_stint_laps_for_degradation."
+
+  - name: fct_tire_strategy
+    description: "One row per driver per session: compound sequence, stop count and stint lengths."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number]}}
+
+  - name: fct_pit_stops
+    description: "One row per pit stop with time lost, position change and slow-stop flag."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, stop_number]}}
+    columns:
+      - name: pit_lane_time_seconds
+        description: "Pit entry to exit as reported by OpenF1 (lane_duration; the legacy pit_duration field is used only for files written before the rename). NOT stationary time."
+        data_tests: [not_null]
+      - name: stationary_time_seconds
+        description: "Time the car stood in the box (OpenF1 stop_duration). Available from the 2024 US GP onwards; NULL before that and for stops the source did not time."
+      - name: time_lost_seconds
+        description: "In-lap + out-lap minus 2x the driver's median clean lap. Not meaningful under SC/VSC (see is_under_neutralisation); NULL for a lap-1 stop."
+
+  - name: fct_penalties
+    description: "Penalties parsed from race control messages; unparsed fields are NULL."
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+
+  - name: fct_lap_incidents
+    description: "Lap-level track status and race control activity matched by time window."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, lap_number]}}
+
+  - name: fct_race_intervals
+    description: "Gap time series. is_in_drs_range is a proxy (<= var drs_range_seconds), not the official detection."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, interval_timestamp]}}
+
+  - name: fct_lap_gaps
+    description: "Time-weighted DRS-range / dirty-air exposure per driver per lap."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, lap_number]}}
+
+  - name: fct_weather_impact
+    description: "Each lap with the weather at lap start (ASOF join) plus session averages."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, lap_number]}}
+
+  - name: fct_race_results
+    description: "Classification, status, points (current scales) and qualifying split times."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number]}}
+    columns:
+      - name: classification_status
+        data_tests:
+          - accepted_values: {arguments: {values: ['Finished', 'Lapped', 'DNF', 'DNS', 'DSQ']}}
+
+  - name: fct_points_progression
+    description: "Cumulative season points per driver after each Race/Sprint, from fct_race_results."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number]}}
+
+  - name: fct_overtakes
+    description: "Overtakes with lap, tyre, DRS and pit-cycle context."
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: overtaking_driver_number
+        data_tests: [not_null]
+      - name: overtaken_driver_number
+        data_tests: [not_null]
+
+  - name: fct_race_trace
+    description: "Gap to leader per lap from cumulative lap time (race trace)."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, lap_number]}}
+
+  - name: fct_telemetry
+    description: >
+      Car telemetry with ASOF-joined position and lap number. Incremental by session; a scoped run (var session_keys) replaces those sessions.
+      Uniqueness is deliberately not tested here (tens of millions of rows); see assert_telemetry_speed_plausible.
+      The not_null tests are scope-aware (not_null_in_scope): a scoped build scans only the sessions it replaced.
+    columns:
+      - name: session_key
+        data_tests: [not_null_in_scope]
+      - name: telemetry_timestamp
+        data_tests: [not_null_in_scope]
+
+  - name: fct_telemetry_lap_summary
+    description: "Per-lap telemetry KPIs (top speed, throttle/brake application, braking zones, DRS, gear usage). Incremental by session. A throttle or brake of 104 is the feed's 'no data' code and is excluded from full_throttle_fraction and braking_fraction (numerator and denominator); a lap with no valid brake reading has a NULL braking_fraction."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, lap_number], scope_column: session_key}}
+
+  - name: fct_telemetry_distance_trace
+    description: "Telemetry on a distance axis (var distance_bin_metres) for lap-to-lap comparison. Incremental by session."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, lap_number, distance_bin], scope_column: session_key}}
+
+  - name: fct_lap_time_delta_trace
+    description: "Each driver's best lap vs the session fastest lap along the lap distance. Incremental by session."
+
+  - name: fct_championship_standings
+    description: "Driver standings snapshots from the (beta) OpenF1 championship endpoint."
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+
+  - name: fct_constructor_standings
+    description: "Constructor standings snapshots from the (beta) OpenF1 championship endpoint."
+
+  - name: fct_driver_positions
+    description: "Position change events with the previous position."
+
+  - name: fct_team_radio
+    description: "Team radio recording metadata (no transcription)."
+
+  - name: fct_compound_pace_model
+    description: "Per driver per compound: pace at tyre age 0, degradation slope and r-squared from clean fuel-corrected laps. Input to the strategy simulator. UNKNOWN compounds are not fitted."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, tyre_compound]}}
+    columns:
+      - name: fresh_tyre_pace_seconds
+        description: "The fitted line at tyre age 0. An extrapolation when is_fresh_pace_extrapolated."
+      - name: is_fresh_pace_extrapolated
+        description: "TRUE when the first clean lap of the fit is older than var fresh_pace_extrapolation_tolerance_laps: the age-0 pace lies outside the observed ages."
+        data_tests: [not_null]
+      - name: pace_at_first_observed_age_seconds
+        description: "The fitted line at min_tyre_age: the pace the fit actually saw, not extrapolated."
+      - name: tyre_compound
+        data_tests:
+          - accepted_values: {arguments: {values: ['SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET']}}
+
+  - name: fct_pit_loss_by_circuit
+    description: "Typical pit stop cost per circuit, split into green-flag and neutralised stops."
+    columns:
+      - name: circuit_key
+        data_tests: [unique, not_null]
+
+  - name: fct_pit_loss_asof
+    description: "Leakage-safe pit stop cost: one row per Race/Sprint session (as_of_session_key), from stops at its circuit in sessions that started BEFORE it. Use this, not fct_pit_loss_by_circuit, for anything that claims to be known before or during a race. No row when no earlier stop exists at the circuit."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [as_of_session_key]}}
+
+  - name: fct_undercut_overcut
+    description: "Pairs of related pit stops where the attacker ran directly behind the defender, with the outcome. See model header for limits."
+    data_tests:
+      - unique_combination_of_columns:
+          arguments: {combination_of_columns: [session_key, attacker_driver_number, attacker_stop_number, defender_driver_number, defender_stop_number]}
+    columns:
+      - name: strategy_type
+        data_tests:
+          - accepted_values: {arguments: {values: ['UNDERCUT', 'OVERCUT', 'SAME_LAP']}}
+      - name: any_slow_stop
+        description: "TRUE when either car's stop was a slow stop (fct_pit_stops.is_slow_stop): the stop, not the strategy, decided the outcome."
+        data_tests: [not_null]
+
+  - name: fct_safety_car_events
+    description: "SC / VSC / red periods in Race sessions with the race laps they covered."
+    columns:
+      - name: track_status
+        data_tests:
+          - accepted_values: {arguments: {values: ['SC', 'VSC', 'RED']}}
+      - name: start_lap
+        data_tests: [not_null]
+
+  - name: fct_safety_car_hazard
+    description: "Empirical-Bayes probability of an SC/VSC start in the next N laps per circuit. Weak per-circuit evidence: check low_sample."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [circuit_key, track_status, laps_remaining]}}
+    columns:
+      - name: p_at_least_one_start
+        data_tests: [not_null]
+
+  - name: fct_safety_car_hazard_asof
+    description: "Leakage-safe safety-car hazard: one set of rows per Race/Sprint session (as_of_session_key), built only from Race sessions that started BEFORE it (circuit rate and all-circuit prior). Use this, not fct_safety_car_hazard, for anything that claims to be known before or during a race. races_observed = 0 means the estimate is the all-circuit rate; the very first race has a NULL hazard."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [as_of_session_key, track_status, laps_remaining]}}
+
+  - name: dim_session_corners
+    description: >
+      DERIVED corners (detected from reference-lap telemetry, not official turn numbers). One row per detected apex per session. Incremental by session.
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, corner_number], scope_column: session_key}}
+    columns:
+      - name: speed_class
+        data_tests:
+          - accepted_values: {arguments: {values: ['SLOW', 'MEDIUM', 'FAST']}}
+
+  - name: fct_corner_performance
+    description: "Entry/apex/exit speed, braking distance and throttle pick-up per driver per lap per detected corner. Incremental by session."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, lap_number, corner_number], scope_column: session_key}}
+
+  - name: fct_radio_messages
+    description: >
+      Transcribed team radio with race context and KEYWORD tags (heuristic, not NLP). Empty unless var enable_radio_transcripts is true.
+    columns:
+      - name: recording_url
+        data_tests: [unique]

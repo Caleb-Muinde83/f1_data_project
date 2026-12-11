@@ -1,13 +1,13 @@
 """Tyre and pit strategy charts."""
 import pandas as pd
 import plotly.graph_objects as go
-from ._common import COMPOUND_COLOURS, empty, lacks
+from ._common import COMPOUND_COLOURS, empty, lacks, with_compound_label
 
 
 def stint_gantt_fig(df: pd.DataFrame, pits: pd.DataFrame = None):
     if df.empty:
         return empty("No stint data")
-    d = df.assign(length=df["last_lap"] - df["first_lap"] + 1)
+    d = with_compound_label(df).assign(length=df["last_lap"] - df["first_lap"] + 1)
     fig = go.Figure()
     for comp, g in d.groupby("tyre_compound"):
         fig.add_bar(y=g["driver"], x=g["length"], base=g["first_lap"] - 1, orientation="h", name=str(comp),

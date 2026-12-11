@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 DNF_BUCKET = 21
+UNNAMED_COMPOUNDS = (None, "UNKNOWN", "TEST_UNKNOWN")      # OpenF1 does not say which tyre it was: a fit over them is not a compound model
 
 
 def grid_baseline(history: pd.DataFrame, grid: int, window: int = 1) -> pd.DataFrame:
@@ -30,6 +31,13 @@ def expected_finish(dist: pd.DataFrame) -> float:
 
 def p_at_most(dist: pd.DataFrame, position: int) -> float:
     return float(dist.loc[dist["finish"] <= position, "probability"].sum()) if not dist.empty else float("nan")
+
+
+def _restart(d: pd.DataFrame) -> pd.Series:
+    """Rows that are restart laps (the laps right after a neutralisation). All False for a frame, or a warehouse, that has no such flag."""
+    if "is_restart_lap" in d:
+        return d["is_restart_lap"].fillna(False).astype(bool)
+    return pd.Series(False, index=d.index)
 
 
 def _current_stint(d: pd.DataFrame) -> pd.DataFrame:
@@ -96,6 +104,7 @@ def robust_anomalies(laps: pd.DataFrame, threshold: float = 3.0) -> pd.DataFrame
         metric = "lap_time_seconds"
     if "track_status" in d:            # SC / VSC / yellow / red laps are slow by definition: not anomalies
         d = d[d["track_status"].fillna("GREEN") == "GREEN"]
+    d = d[~_restart(d)]                # so are the restart laps that follow them (cold tyres, a bunched field)
     if d.empty:
         return d.assign(z=[], is_anomaly=[])
 
@@ -131,10 +140,11 @@ def pace_model_residuals(laps: pd.DataFrame, model: pd.DataFrame) -> pd.DataFram
 
 def engineering_alerts(laps: pd.DataFrame, penalties: pd.DataFrame, radio: pd.DataFrame, driver_number: int, upto_lap: int, slow_s: float = 1.5):
     """Rule-based alerts for the focus driver up to `upto_lap`. Heuristics on timing/radio data, not car sensors.
-    Lap 1 is skipped (standing start), as are in/out laps and non-green laps."""
+    Lap 1 is skipped (standing start), as are in/out laps, the restart laps after a neutralisation and non-green laps."""
     out = []
     d = laps[(laps["driver_number"] == driver_number) & (laps["lap_number"] <= upto_lap)]
-    slow = d[(d["lap_number"] > 1) & (d["delta_to_driver_median_seconds"] > slow_s) & ~d["is_in_lap"].fillna(False) & ~d["is_out_lap"].fillna(False) & (d["track_status"].fillna("GREEN") == "GREEN")]
+    slow = d[(d["lap_number"] > 1) & (d["delta_to_driver_median_seconds"] > slow_s) & ~d["is_in_lap"].fillna(False) & ~d["is_out_lap"].fillna(False) & (d["track_status"].fillna("GREEN") == "GREEN")
+             & ~_restart(d)]
     for r in slow.itertuples():
         out.append(("warn", int(r.lap_number), f"Lap {r.lap_number}: {r.delta_to_driver_median_seconds:+.2f}s slower than the driver's median on a green-flag lap"))
     if not penalties.empty:
@@ -163,7 +173,7 @@ def usable_pace_fits(df: pd.DataFrame, min_laps: int = 8, max_abs_degradation: f
     model either: the car got faster because fuel burned off or the track evolved, so it is dropped. A flat or noisy slope (|t| small) is kept."""
     if df is None or df.empty:
         return pd.Series(dtype=bool)
-    enough = df["clean_laps"] >= min_laps
+    enough = (df["clean_laps"] >= min_laps) & ~df["tyre_compound"].isin(UNNAMED_COMPOUNDS) if "tyre_compound" in df else df["clean_laps"] >= min_laps
     group = df["session_name"] if "session_name" in df else pd.Series("all", index=df.index)
     best = df["fresh_tyre_pace_seconds"].where(enough).groupby(group).transform("min")
     ok = enough & (df["fresh_tyre_pace_seconds"] <= pace_ratio * best) & (df["degradation_seconds_per_lap"].abs() <= max_abs_degradation)
@@ -194,15 +204,99 @@ def field_median_corners(corners: pd.DataFrame, drivers) -> pd.DataFrame:
     return pd.concat([corners[corners["driver"].isin(drivers)][["corner_number", "driver", "avg_apex_kph"]], med], ignore_index=True)
 
 
+def retirement_note(results: pd.DataFrame, acronym: str, upto_lap: int):
+    """A sentence when `acronym` is not running at `upto_lap` (did not start, retired, disqualified), else None. `results` is data.results(): driver, status, laps.
+    A replay past the retirement lap used to fit the stint the car had BEFORE it stopped and project it forward, as if it were still on track."""
+    if results is None or results.empty or "driver" not in results:
+        return None
+    r = results[results["driver"] == acronym]
+    if r.empty:
+        return None
+    status, laps = r.iloc[0].get("status"), r.iloc[0].get("laps")
+    if status == "DNS":
+        return f"{acronym} did not start, so there is no stint to project."
+    if status in ("DNF", "DSQ") and pd.notna(laps) and upto_lap > int(laps):
+        verb = "retired" if status == "DNF" else "was disqualified"
+        return (f"{acronym} {verb} on lap {int(laps) + 1} (after {int(laps)} completed laps), so from there on there is no running stint to project. "
+                f"Move the replay clock back to see the stint before it stopped.")
+    return None
+
+
 def fit_diagnostics(laps: pd.DataFrame, driver_number: int, upto_lap: int, min_points: int = 4) -> str:
-    """Why a stint projection / anomaly screen has nothing to show: counts available vs required."""
+    """Why a stint projection / anomaly screen has nothing to show: counts available vs required. Counts THIS driver's laps only, and says how many of
+    the rows have no lap time (a retiring car's last lap has none)."""
     d = laps[(laps["driver_number"] == driver_number) & (laps["lap_number"] <= upto_lap)]
     if d.empty:
         return f"This driver has no laps up to lap {upto_lap} (did not start, or has not started yet in the replay)."
+    timed = int(d["lap_time_seconds"].notna().sum()) if "lap_time_seconds" in d else len(d)
+    untimed = len(d) - timed
+    base = f"This driver has {timed} timed lap{'s' if timed != 1 else ''} up to lap {upto_lap}" + (f" (and {untimed} with no lap time, such as the lap a car retires on)" if untimed else "")
     cur = _current_stint(d)
     if cur.empty:
-        return f"{len(d)} laps so far, none of them inside a recorded stint (OpenF1 has no stint for them), so there is no current stint to fit."
+        return f"{base}, none of them inside a recorded stint (OpenF1 has no stint for them), so there is no current stint to fit."
     clean = cur[cur["is_representative_lap"].fillna(False) & cur["tyre_age_this_lap"].notna()]
-    return (f"{len(d)} laps so far; the current stint (stint {int(cur['stint_number'].iloc[0])}, {cur['tyre_compound'].iloc[-1]}) has {len(cur)} laps, of which "
-            f"{len(clean)} are clean (green-flag, not in/out, within the pace threshold) and {clean['tyre_age_this_lap'].nunique()} distinct tyre ages. "
+    return (f"{base}; the current stint (stint {int(cur['stint_number'].iloc[0])}, {cur['tyre_compound'].iloc[-1]}) has {len(cur)} laps, of which "
+            f"{len(clean)} are clean (green-flag, not in/out/restart, within the pace threshold) and {clean['tyre_age_this_lap'].nunique()} distinct tyre ages. "
             f"A fit needs at least {min_points} clean laps with 2+ distinct tyre ages.")
+
+
+def pace_fit_table(df: pd.DataFrame) -> pd.DataFrame:
+    """fct_compound_pace_model rows as a table that says what the pace column is: the fitted line read at tyre AGE 0, which is an extrapolation
+    (and marked as one) when the clean laps only start at a later age. `pace_at_first_observed_age_s` is the same line where the data begins."""
+    if df is None or df.empty:
+        return df
+    d = df.copy()
+    ext = d["is_fresh_pace_extrapolated"].fillna(False).astype(bool) if "is_fresh_pace_extrapolated" in d else pd.Series(False, index=d.index)
+    d["pace_at_age_0_s"] = d["fresh_tyre_pace_seconds"].round(3)
+    d["age_0_is_extrapolated"] = ext.map({True: "extrapolated", False: "within data"})
+    if "pace_at_first_observed_age_seconds" in d:
+        d["pace_at_first_observed_age_s"] = d["pace_at_first_observed_age_seconds"].round(3)
+    keep = [c for c in ("session_name", "driver", "tyre_compound", "clean_laps", "min_tyre_age", "max_tyre_age", "pace_at_age_0_s", "age_0_is_extrapolated",
+                        "pace_at_first_observed_age_s", "degradation_seconds_per_lap", "r_squared") if c in d]
+    return d[keep]
+
+
+def masked_share(trace: pd.DataFrame, channel: str = "speed_kph") -> dict:
+    """Share of a lap's distance bins whose readings are masked (NULL speed: a frozen or unavailable reading, see fct_telemetry_distance_trace)."""
+    if trace is None or trace.empty or channel not in trace:
+        return {"bins": 0, "masked": 0, "share": float("nan")}
+    n, m = len(trace), int(trace[channel].isna().sum())
+    return {"bins": n, "masked": m, "share": m / n if n else float("nan")}
+
+
+def masked_note(trace: pd.DataFrame, label: str = "this lap", channel: str = "speed_kph", warn_at: float = 0.05):
+    """One sentence for under a map or an overlay: how much of the lap is masked. None when nothing is masked (no note needed)."""
+    m = masked_share(trace, channel)
+    if m["bins"] == 0 or m["masked"] == 0:
+        return None
+    pct = f"{m['share']:.0%}" if m["share"] >= 0.01 else "under 1%"
+    tail = " That is a lot: treat the corner speeds and the colours on this lap with care." if m["share"] >= warn_at else ""
+    return (f"{pct} of {label}'s distance bins ({m['masked']} of {m['bins']}) are masked: the feed repeated a frozen speed or reported no data there, "
+            f"so the map draws them without a speed colour and no minimum is taken from them.{tail}")
+
+
+def evaluate_finishing(grid: pd.DataFrame, results: pd.DataFrame, history: pd.DataFrame, window: int = 1) -> dict:
+    """Score the grid base rate on ONE race, honestly. The base rate's expected finish is conditional on the car being CLASSIFIED (expected_finish skips the
+    DNF bucket), so it can only be compared with cars that were classified: OpenF1 gives retirements a final position too, and scoring those against a
+    classified-only expectation inflated the error and pushed the bias one way (a retirement from P3 'finishes' P19).
+    Returns {rows, scored, model, naive, dnf_actual, dnf_expected, excluded}: `rows` has one line per grid car; `model` and `naive` are error_metrics
+    over the CLASSIFIED cars only (naive = 'finish where you started', the benchmark any model has to beat); DNFs are compared as a COUNT:
+    retirements and non-starts are counted separately from the probability the base rate gave them."""
+    cols = ["driver", "grid", "predicted", "p_dnf", "actual", "status", "n", "scored"]
+    rows = []
+    status_of = {r.driver: (r.status, r.pos) for r in results.itertuples()} if results is not None and not results.empty else {}
+    for r in grid.itertuples():
+        dist = grid_baseline(history, int(r.grid), window)
+        if dist.empty:
+            continue
+        status, pos = status_of.get(r.driver, (None, float("nan")))
+        scored = status in ("Finished", "Lapped") and pd.notna(pos)
+        rows.append({"driver": r.driver, "grid": int(r.grid), "predicted": expected_finish(dist), "p_dnf": float(dist.loc[dist["finish"] == DNF_BUCKET, "probability"].sum()),
+                     "actual": float(pos) if pd.notna(pos) else float("nan"), "status": status, "n": int(dist["n"].iloc[0]), "scored": bool(scored)})
+    ev = pd.DataFrame(rows, columns=cols).astype({"scored": bool})       # an empty frame would otherwise hold an object column that selects COLUMNS, not rows
+    sc = ev[ev["scored"]]
+    dns = ev["status"].eq("DNS")
+    gone = ev[ev["status"].isin(["DNF", "DSQ"])]
+    return {"rows": ev, "scored": sc,
+            "model": error_metrics(sc["actual"], sc["predicted"]), "naive": error_metrics(sc["actual"], sc["grid"]),
+            "dnf_actual": int(len(gone)), "dnf_expected": float(ev.loc[~dns, "p_dnf"].sum()), "excluded": int(len(ev) - len(sc))}

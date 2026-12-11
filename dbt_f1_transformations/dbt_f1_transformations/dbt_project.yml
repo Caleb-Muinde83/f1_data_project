@@ -1,0 +1,97 @@
+name: 'dbt_f1_transformations'
+version: '1.1.0'
+profile: 'dbt_f1_transformations'
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+# ---------------------------------------------------------------------------
+# Tunable analytics assumptions. Change them here, not inside the SQL.
+# ---------------------------------------------------------------------------
+vars:
+  # SESSION SCOPE (macros/scope.sql). Airflow passes the sessions a run changed: --vars '{session_keys: [9158]}'. Empty = no scope, which
+  # behaves as before (the telemetry tables then load only the sessions they do not hold yet). `telemetry_only_sessions` is the old name.
+  session_keys: []
+  # Fuel burn lap-time effect (s per lap of fuel burned). ASSUMPTION: ~0.03-0.04 s/lap is a commonly
+  # quoted figure; real values vary by circuit/era. Used only for fuel_corrected_lap_time_seconds.
+  fuel_effect_seconds_per_lap: 0.035
+  # A lap is "representative" if within this multiple of the driver's median clean-lap time.
+  representative_lap_threshold: 1.07
+  drs_range_seconds: 1.0            # within this gap to the car ahead => "in DRS range"
+  dirty_air_seconds: 2.0            # within this gap => aerodynamic wake effects likely
+  slow_stop_margin_seconds: 3.0     # pit lane time above session median + margin => slow stop
+  restart_laps_excluded: 2          # laps after a neutralisation that are kept out of the clean/representative laps (0 = off)
+  min_stint_laps_for_degradation: 5 # regression needs at least this many representative laps
+  fresh_pace_extrapolation_tolerance_laps: 3   # a compound fit whose first clean lap is older than this has an EXTRAPOLATED 'fresh tyre pace'
+  distance_bin_metres: 10           # resolution of the distance-domain telemetry trace
+  telemetry_max_unknown_lap_seconds: 200   # telemetry window for a lap whose duration OpenF1 omits
+  telemetry_lap_tolerance_seconds: 2       # grace after lap_start + lap_duration before a sample stops belonging to the lap
+  min_plausible_lap_seconds: 30            # sanity floor used by tests (no F1 lap is shorter)
+  max_unclosed_vsc_seconds: 600            # an SC/VSC with no closing race-control message is capped (VSC 10 min, SC 20 min)
+  max_unclosed_sc_seconds: 1200
+  fastest_lap_bonus_last_year: 2024 # the bonus point was removed from the 2025 season
+  # --- derived corner detection (no official corner data exists in OpenF1) ---
+  corner_smooth_bins: 2              # speed smoothing half-window (bins)
+  corner_min_separation_bins: 15     # two apexes closer than this many bins collapse to the lowest one
+  corner_prominence_window_bins: 50  # window used to measure how far speed drops into a corner
+  corner_min_speed_drop_kph: 25      # a corner = speed minimum at least this far below the surrounding peak
+  corner_entry_distance_m: 150
+  corner_exit_distance_m: 100
+  corner_brake_lookback_m: 100       # how far before entry a brake application still belongs to this corner
+  stale_telemetry_min_samples: 8      # this many consecutive identical non-zero speed+gear samples (about 2 s) are a frozen reading, not driving
+  corner_geometry_search_bins: 5     # nearest bin (with a position) searched for a corner's entry and exit point; the axis is sparse where the car is fast
+  corner_slow_kph: 120               # apex speed classes
+  corner_fast_kph: 220
+  # --- undercut / overcut ---
+  undercut_window_laps: 8            # two stops within this many laps are considered related
+  undercut_max_gap_seconds: 8.0      # attacker must be within this gap of the defender before the first stop
+  # --- safety car model ---
+  sc_prior_laps: 300                 # strength of the pull toward the all-circuit rate (empirical Bayes)
+  # Where the telemetry export writes partitioned Parquet (relative to the dbt process, or absolute)
+  telemetry_export_path: "{{ env_var('F1_EXPORT_PATH', 'output/telemetry_data') }}"
+  # BigQuery only: telemetry tables are partitioned with EXACTLY ONE session per partition so insert_overwrite can only
+  # ever replace the session being loaded. Sessions outside [start, end) land in a catch-all partition: widen the range
+  # (max 4000 partitions) before the season counter outgrows it.
+  bq_session_key_start: 9000
+  bq_session_key_end: 13000
+  bq_incremental_strategy: insert_overwrite   # use 'merge' where scripting (insert_overwrite) is unavailable
+  export_data: false
+  # Build the radio transcript models. Leave false until radio_transcripts_*_extracted.parquet files exist.
+  enable_radio_transcripts: false
+
+models:
+  dbt_f1_transformations:
+    staging:
+      +materialized: view
+      # The telemetry group = the scoped views plus every model that reads them (directly or through fct_telemetry). Airflow selects it
+      # per chunk of sessions (`--select tag:telemetry_group`) and builds everything else once (`--exclude tag:telemetry_group`).
+      # Nothing outside this group depends on it. Keep this list in sync with ci/check_scoped_views.py (it fails on a mismatch).
+      stg_car_data:
+        +tags: [telemetry_group]
+      stg_location:
+        +tags: [telemetry_group]
+    intermediate:
+      +materialized: table
+    marts:
+      +materialized: table
+      analytics:
+        fct_telemetry:
+          +tags: [telemetry_group]
+        fct_telemetry_distance_trace:
+          +tags: [telemetry_group]
+        fct_telemetry_lap_summary:
+          +tags: [telemetry_group]
+        fct_lap_time_delta_trace:
+          +tags: [telemetry_group]
+        dim_session_corners:
+          +tags: [telemetry_group]
+        fct_corner_performance:
+          +tags: [telemetry_group]

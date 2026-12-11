@@ -1,5 +1,5 @@
 {# Lap-level pace table. Use is_representative_lap = TRUE for pace comparisons (excludes first/in/out laps,
-   yellow/SC/VSC/red laps and slow outliers). fuel_corrected_* is an ASSUMPTION-driven normalisation
+   the restart laps after a neutralisation, yellow/SC/VSC/red laps and slow outliers). fuel_corrected_* is an ASSUMPTION-driven normalisation
    (see var fuel_effect_seconds_per_lap). #}
 SELECT
     session_key, meeting_key, driver_number, lap_number,
@@ -8,7 +8,7 @@ SELECT
     duration_sector_1, duration_sector_2, duration_sector_3,
     speed_trap_i1, speed_trap_i2, speed_trap_st,
     stint_number, tyre_compound, tyre_age_this_lap,
-    is_first_lap, is_in_lap, is_out_lap,
+    is_first_lap, is_in_lap, is_out_lap, is_restart_lap,
     track_status, is_green_flag_lap, is_representative_lap,
     fuel_corrected_lap_time_seconds,
     delta_to_driver_median_seconds,
