@@ -51,7 +51,7 @@ def render(con):
         dns_caption(con, sk)
         panel("Degradation per stint", "estimated", source="fct_stints", note=DEGRADATION_NOTE)
         plot.show(charts.degradation_fig(stints), st)
-        panel("Pit stops", "measured", note="Pit-lane time is not stationary time (stationary_time_seconds is the time in the box where OpenF1 reports it). time_lost_seconds is only meaningful for green-flag stops, so it is left empty for a stop under a safety car, VSC or red flag (is_under_neutralisation): the in/out laps are slow for everyone there.")
+        panel("Pit stops", "measured", note="Pit-lane time is not stationary time (stationary_time_seconds is the time in the box where OpenF1 reports it). time_lost_seconds is only meaningful for green-flag stops, so it is left empty for a stop under a safety car, VSC or red flag (is_under_neutralisation): the in/out laps are slow for everyone there. time_lost_vs_field_seconds is the cost against the cars that stayed out on the same two laps, so it also works under a safety car or VSC.")
         plot.show(charts.pit_duration_fig(ps), st)
         if "is_implausible_pit_time" in ps and ps["is_implausible_pit_time"].fillna(False).astype(bool).any():
             n_long = int(ps["is_implausible_pit_time"].fillna(False).astype(bool).sum())

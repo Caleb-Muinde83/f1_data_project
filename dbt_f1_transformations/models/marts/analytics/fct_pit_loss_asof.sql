@@ -9,12 +9,12 @@ WITH targets AS (
     WHERE session_type IN ('Race', 'Sprint')
 ),
 stops AS (
-    SELECT p.is_under_neutralisation, p.is_red_flag_stop, p.is_implausible_pit_time, p.pit_lane_time_seconds, p.time_lost_seconds, s.circuit_key, s.session_start_time
+    SELECT p.is_under_neutralisation, p.is_red_flag_stop, p.is_implausible_pit_time, p.pit_lane_time_seconds, p.time_lost_seconds, p.time_lost_vs_field_seconds, s.circuit_key, s.session_start_time
     FROM {{ ref('fct_pit_stops') }} p
     JOIN {{ ref('dim_sessions') }} s ON p.session_key = s.session_key
 ),
 visible AS (
-    SELECT t.as_of_session_key, t.circuit_key, s.is_under_neutralisation, s.is_red_flag_stop, s.is_implausible_pit_time, s.pit_lane_time_seconds, s.time_lost_seconds
+    SELECT t.as_of_session_key, t.circuit_key, s.is_under_neutralisation, s.is_red_flag_stop, s.is_implausible_pit_time, s.pit_lane_time_seconds, s.time_lost_seconds, s.time_lost_vs_field_seconds
     FROM targets t
     JOIN stops s ON s.circuit_key = t.circuit_key AND s.session_start_time < t.as_of_time
 ),
@@ -24,7 +24,7 @@ medians AS (
         *,
         {{ f1_median_over('CASE WHEN NOT is_under_neutralisation AND NOT is_implausible_pit_time THEN pit_lane_time_seconds END', 'as_of_session_key') }} AS med_green_lane,
         {{ f1_median_over('CASE WHEN NOT is_under_neutralisation AND NOT is_implausible_pit_time THEN time_lost_seconds END', 'as_of_session_key') }} AS med_green_lost,
-        {{ f1_median_over('CASE WHEN is_under_neutralisation AND NOT is_red_flag_stop AND NOT is_implausible_pit_time THEN time_lost_seconds END', 'as_of_session_key') }} AS med_neutralised_lost
+        {{ f1_median_over('CASE WHEN is_under_neutralisation AND NOT is_red_flag_stop AND NOT is_implausible_pit_time THEN time_lost_vs_field_seconds END', 'as_of_session_key') }} AS med_neutralised_lost
     FROM visible
 )
 SELECT

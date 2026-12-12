@@ -81,6 +81,7 @@ def test_time_lost_is_hidden_for_a_stop_under_a_neutralisation_but_kept_for_gree
     ps = data.pit_stops(mem(), 1).set_index("stop_number")
     assert ps.loc[1, "time_lost_seconds"] == 21.0
     assert pd.isna(ps.loc[2, "time_lost_seconds"]) and bool(ps.loc[2, "is_under_neutralisation"])
+    assert "time_lost_vs_field_seconds" in ps and ps["time_lost_vs_field_seconds"].isna().all()           # an older warehouse has no such column: empty, not an error
 
 
 def test_fixture_stops_under_the_safety_car_have_no_time_lost_in_the_dashboard(con):
@@ -321,3 +322,11 @@ def test_long_red_flag_stops_are_flagged_and_left_out_of_the_pit_duration_chart(
     assert max(max(t.y) for t in fig.data if len(t.y)) < 100                         # the 1,572 s stop does not flatten the chart
     old = data.pit_stops(mem(), 1)                                                    # a warehouse without the columns: derived from the lane time
     assert list(old["is_implausible_pit_time"]) == [False, False] and not old["is_red_flag_stop"].any()
+
+
+def test_stop_time_lost_against_the_field_is_available_for_a_neutralised_stop():
+    c = mem()
+    c.execute("ALTER TABLE fct_pit_stops ADD COLUMN time_lost_vs_field_seconds DOUBLE")
+    c.execute("UPDATE fct_pit_stops SET time_lost_vs_field_seconds = 11.0 WHERE stop_number = 2")      # the VSC stop of the in-memory table: 12.5 s against its own pace, 11 s against the field
+    ps = data.pit_stops(c, 1).set_index("stop_number")
+    assert pd.isna(ps.loc[2, "time_lost_seconds"]) and ps.loc[2, "time_lost_vs_field_seconds"] == 11.0

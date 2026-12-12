@@ -28,6 +28,7 @@ vars:
   drs_range_seconds: 1.0            # within this gap to the car ahead => "in DRS range"
   dirty_air_seconds: 2.0            # within this gap => aerodynamic wake effects likely
   slow_stop_margin_seconds: 3.0     # pit lane time above session median + margin => slow stop
+  min_field_cars_for_reference: 3        # a stop's cost against the field needs this many cars that stayed out on both laps
   max_plausible_pit_lane_seconds: 180   # a stop longer than this (red flag, car parked in the pit lane) is kept but never enters a pit-loss median
   restart_laps_excluded: 2          # laps after a neutralisation that are kept out of the clean/representative laps (0 = off)
   min_stint_laps_for_degradation: 5 # regression needs at least this many representative laps

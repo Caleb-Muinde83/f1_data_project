@@ -91,6 +91,8 @@ models:
     data_tests:
       - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, stop_number]}}
     columns:
+      - name: time_lost_vs_field_seconds
+        description: "(in-lap + out-lap) minus the median lap time of the cars that stayed out on the same two laps. The cost of the stop under an SC/VSC, where time_lost_seconds (against the stopper's own pace) is inflated by the field-wide slowdown. NULL on lap 1 or with fewer than var min_field_cars_for_reference reference cars."
       - name: is_red_flag_stop
         description: "TRUE when the in-lap or out-lap ran under a red flag: the car waited in the pit lane, so lane time and time_lost are not the cost of a stop."
         data_tests: [not_null]
@@ -216,7 +218,7 @@ models:
           - accepted_values: {arguments: {values: ['SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET']}}
 
   - name: fct_pit_loss_by_circuit
-    description: "Typical pit stop cost per circuit, split into green-flag and neutralised (SC/VSC) stops. Red-flag stops and stops longer than var max_plausible_pit_lane_seconds are counted but never enter a median."
+    description: "Typical pit stop cost per circuit, split into green-flag and neutralised (SC/VSC) stops. The neutralised median is measured against the cars that stayed out (time_lost_vs_field_seconds). Red-flag stops and stops longer than var max_plausible_pit_lane_seconds are counted but never enter a median."
     columns:
       - name: circuit_key
         data_tests: [unique, not_null]
