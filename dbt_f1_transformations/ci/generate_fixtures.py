@@ -169,6 +169,11 @@ for key, mk, stype, sname, start in SESSIONS:
     if key == 9002:    # the 2026 red-flag wording: no flag value. Placed after the last lap of the race (40 of the session's 45 minutes) so no lap is touched.
         rc.append({"session_key": key, "meeting_key": mk, "date": iso(start + timedelta(minutes=40)), "category": "Other", "flag": None, "scope": None,
                    "message": "RED FLAG - RACE SUSPENDED", "lap_number": 12, "driver_number": None, "sector": None})
+        # 2026 pattern: a TRACK CLEAR arrives while the race is still suspended; only the restart ('SESSION STARTED') ends the red flag
+        rc.append({"session_key": key, "meeting_key": mk, "date": iso(start + timedelta(minutes=41)), "category": "Flag", "flag": "CLEAR", "scope": "Track",
+                   "message": "TRACK CLEAR", "lap_number": 12, "driver_number": None, "sector": None})
+        rc.append({"session_key": key, "meeting_key": mk, "date": iso(start + timedelta(minutes=43)), "category": "SessionStatus", "flag": None, "scope": None,
+                   "message": "SESSION STARTED", "lap_number": 12, "driver_number": None, "sector": None})
     save("race_control", key, rc)
     # results
     res = []
