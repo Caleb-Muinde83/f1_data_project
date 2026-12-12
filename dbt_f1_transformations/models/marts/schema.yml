@@ -92,7 +92,7 @@ models:
       - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, stop_number]}}
     columns:
       - name: time_lost_vs_field_seconds
-        description: "(in-lap + out-lap) minus the median lap time of the cars that stayed out on the same two laps. The cost of the stop under an SC/VSC, where time_lost_seconds (against the stopper's own pace) is inflated by the field-wide slowdown. NULL on lap 1 or with fewer than var min_field_cars_for_reference reference cars."
+        description: "(in-lap + out-lap) minus the median lap time of the other cars' laps that started within var field_reference_window_seconds of the stopper's in-lap and out-lap start. The cost of the stop under an SC/VSC, where time_lost_seconds (against the stopper's own pace) is inflated by the field-wide slowdown. NULL on lap 1 or with fewer than var min_field_cars_for_reference reference cars."
       - name: is_red_flag_stop
         description: "TRUE when the in-lap or out-lap ran under a red flag: the car waited in the pit lane, so lane time and time_lost are not the cost of a stop."
         data_tests: [not_null]
