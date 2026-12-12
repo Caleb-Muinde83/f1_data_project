@@ -108,3 +108,4 @@ the original models and an independent reference in SQLite.
 
 | Red flag period closed by the first `TRACK CLEAR` two minutes into the suspension (2026: 13:05 red flag, restart 13:33, period ended 13:08) | A RED period ends at the next `SESSION STARTED` (the restart) when there is one; otherwise at the next green/clear track flag as before |
 | Lap-1/2 red flags (Monaco and Suzuka 2024) not tagged: a lap 1 often has no start time, so it never overlaps a period | `fct_pit_stops.is_red_flag_stop` is also TRUE when the pit entry falls inside a RED period (60 s slack); new test `assert_red_stops_are_flagged_by_time` |
+| Red flags on lap 1 or before the start (Monaco, Suzuka 2024; Spa 2025) gave `fct_safety_car_events.start_lap` NULL once the red period ended at the restart | a period that starts before any lap has a start time gets `start_lap` 1 |
