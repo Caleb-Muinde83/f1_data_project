@@ -2,7 +2,26 @@ import zlib
 
 import plotly.graph_objects as go
 
-COMPOUND_COLOURS = {"SOFT": "#e10600", "MEDIUM": "#ffd12e", "HARD": "#dddddd", "INTERMEDIATE": "#39b54a", "WET": "#1e6fd9", "UNKNOWN": "#888888"}
+# OpenF1 sometimes does not say which tyre a stint was on (UNKNOWN, TEST_UNKNOWN, or no compound at all). The raw words read like a fourth compound in a legend,
+# so every chart shows them under ONE label that says what it is: a gap in the source, not a tyre.
+UNKNOWN_COMPOUND_LABEL = "Unknown (not reported)"
+COMPOUND_COLOURS = {"SOFT": "#e10600", "MEDIUM": "#ffd12e", "HARD": "#dddddd", "INTERMEDIATE": "#39b54a", "WET": "#1e6fd9", "UNKNOWN": "#888888",
+                    "TEST_UNKNOWN": "#888888", UNKNOWN_COMPOUND_LABEL: "#888888"}
+
+
+def compound_label(value) -> str:
+    """The compound as it should read on a chart or in a sentence: the name, or UNKNOWN_COMPOUND_LABEL for UNKNOWN / TEST_UNKNOWN / missing (padding is ignored)."""
+    text = "" if value is None else str(value).strip()
+    if text == "" or text.lower() in ("nan", "none", "<na>", "nat") or text.upper() in ("UNKNOWN", "TEST_UNKNOWN"):
+        return UNKNOWN_COMPOUND_LABEL
+    return text
+
+
+def with_compound_label(df, col: str = "tyre_compound"):
+    """A copy of `df` whose `col` is replaced by compound_label (so a missing compound is a labelled group, not a dropped row or a 'None' legend entry)."""
+    if df is None or df.empty or col not in df:
+        return df
+    return df.assign(**{col: df[col].map(compound_label)})
 
 
 def empty(msg: str):

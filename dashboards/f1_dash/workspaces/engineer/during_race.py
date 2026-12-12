@@ -4,6 +4,7 @@ import streamlit as st
 from ... import charts, data, insights
 from ...components import plot, header, kpis, race_timeline
 from ...provenance import panel
+from ...charts._common import compound_label
 from .._common import need_context, need_laps, need_race
 
 
@@ -27,7 +28,7 @@ def render(con):
     kpis.kpi_row([
         ("Driver", ctx.acronym(ctx.driver), f"lap {lap}/{total}"),
         ("Last lap", kpis.fmt_lap(r.lap_time_seconds) if r is not None else "-", f"P{int(r.position_end)}" if r is not None and pd.notna(r.position_end) else ""),
-        ("Tyre", f"{r.tyre_compound} / {int(r.tyre_age_this_lap)} laps" if r is not None and pd.notna(r.tyre_age_this_lap) else "-", "compound / age"),
+        ("Tyre", f"{compound_label(r.tyre_compound)} / {int(r.tyre_age_this_lap)} laps" if r is not None and pd.notna(r.tyre_age_this_lap) else "-", "compound / age"),
         ("Track status", (r.track_status if r is not None else "-") or "-", "from race control"),
         ("Top speed", f"{t_me.iloc[0].top_speed_kph:.0f} km/h" if not t_me.empty else "-", "this lap, telemetry")])
 

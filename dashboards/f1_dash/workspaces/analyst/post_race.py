@@ -3,7 +3,7 @@ import streamlit as st
 from ... import charts, data
 from ...components import plot, header, kpis
 from ...provenance import panel
-from .._common import need_context, need_race
+from .._common import DEGRADATION_NOTE, dns_caption, need_context, need_race
 
 
 def render(con):
@@ -48,10 +48,15 @@ def render(con):
         stints, ps = data.stints(con, sk), data.pit_stops(con, sk)
         panel("Tyre strategy", "measured", source="fct_stints, fct_pit_stops")
         plot.show(charts.stint_gantt_fig(stints, ps), st)
-        panel("Degradation per stint", "estimated", note="Regression slope on clean laps; includes fuel, track evolution and traffic. A negative value means the car got faster over the stint (fuel burn and track evolution outweighed wear).")
+        dns_caption(con, sk)
+        panel("Degradation per stint", "estimated", source="fct_stints", note=DEGRADATION_NOTE)
         plot.show(charts.degradation_fig(stints), st)
-        panel("Pit stops", "measured", note="Pit-lane time is not stationary time (stationary_time_seconds is the time in the box where OpenF1 reports it). time_lost_seconds is only meaningful for green-flag stops: under a safety car the in/out laps are slow for everyone (check is_under_neutralisation).")
+        panel("Pit stops", "measured", note="Pit-lane time is not stationary time (stationary_time_seconds is the time in the box where OpenF1 reports it). time_lost_seconds is only meaningful for green-flag stops, so it is left empty for a stop under a safety car, VSC or red flag (is_under_neutralisation): the in/out laps are slow for everyone there. time_lost_vs_field_seconds is the cost against the other cars' laps run at the same time, so it also works under a safety car or VSC.")
         plot.show(charts.pit_duration_fig(ps), st)
+        if "is_implausible_pit_time" in ps and ps["is_implausible_pit_time"].fillna(False).astype(bool).any():
+            n_long = int(ps["is_implausible_pit_time"].fillna(False).astype(bool).sum())
+            st.caption(f"{n_long} stop{'s' if n_long != 1 else ''} longer than 3 minutes (the race was red-flagged, or a car sat in the pit lane) {'are' if n_long != 1 else 'is'} not drawn: "
+                       "they stay in the table below and are left out of every pit-loss median.")
         st.dataframe(ps, width="stretch", hide_index=True)
         panel("Undercut / overcut contests", "estimated", source="fct_undercut_overcut")
         uc = data.undercuts(con, sk)
@@ -60,7 +65,12 @@ def render(con):
                                   help="Under a neutralisation everybody stops together, so gap swings there say nothing about undercut or overcut strategy.")
             if hide_sc:
                 uc = uc[~uc["any_neutralisation"].fillna(False).astype(bool)]
-        st.dataframe(uc, width="stretch", hide_index=True) if not uc.empty else st.caption("No related pit-stop pairs with the attacker directly behind the defender.")
+        if not uc.empty and "any_slow_stop" in uc:
+            hide_slow = st.checkbox("Hide contests in which either car made a slow stop", value=True, key="ana_post_uc_slow",
+                                    help="A stop that is several seconds slower than the session's median decides the contest by itself: the gap swing then measures the pit crew, not the strategy.")
+            if hide_slow:
+                uc = uc[~uc["any_slow_stop"].fillna(False).astype(bool)]
+        st.dataframe(uc, width="stretch", hide_index=True) if not uc.empty else st.caption("No related pit-stop pairs with the attacker directly behind the defender (after the filters above).")
     with t3:
         panel("Race events", "measured", note="Neutralisations, penalties, pit stops, retirements and the fastest lap on one lap axis.")
         ev = data.race_events(con, sk)

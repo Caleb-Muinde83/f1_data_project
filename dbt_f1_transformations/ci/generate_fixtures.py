@@ -163,8 +163,26 @@ for key, mk, stype, sname, start in SESSIONS:
         for lap_, msg_ in ((4, "VIRTUAL SAFETY CAR DEPLOYED"), (5, "SAFETY CAR DEPLOYED"), (6, "SAFETY CAR IN THIS LAP")):
             rc.append({"session_key": key, "meeting_key": mk, "date": iso(starts[(1, lap_)] + timedelta(seconds=5)), "category": "SafetyCar", "flag": None, "scope": "Track",
                        "message": msg_, "lap_number": lap_, "driver_number": None, "sector": None})
+        # the 2026 wording ('VSC DEPLOYED', real data: Montreal 2026) must make a period too; left unclosed on purpose (the cap logic is tested on it)
         rc.append({"session_key": key, "meeting_key": mk, "date": iso(starts[(1, 10)] + timedelta(seconds=10)), "category": "SafetyCar", "flag": None, "scope": "Track",
-                   "message": "VIRTUAL SAFETY CAR DEPLOYED", "lap_number": 10, "driver_number": None, "sector": None})
+                   "message": "VSC DEPLOYED", "lap_number": 10, "driver_number": None, "sector": None})
+    if key == 9002:    # an earlier red flag (the 2023-2025 form: flag RED) that a TRACK CLEAR closes, with no restart before the next red flag begins
+        rc.append({"session_key": key, "meeting_key": mk, "date": iso(start + timedelta(minutes=30)), "category": "Flag", "flag": "RED", "scope": "Track",
+                   "message": "RED FLAG", "lap_number": 12, "driver_number": None, "sector": None})
+        rc.append({"session_key": key, "meeting_key": mk, "date": iso(start + timedelta(minutes=32)), "category": "Flag", "flag": "CLEAR", "scope": "Track",
+                   "message": "TRACK CLEAR", "lap_number": 12, "driver_number": None, "sector": None})
+        # a VSC that starts and ends before any lap has a start time (laps begin 120 s after the session start): a lap-1 event, not a missing one
+        for secs_, msg_ in ((30, "VSC DEPLOYED"), (60, "VSC ENDING")):
+            rc.append({"session_key": key, "meeting_key": mk, "date": iso(start + timedelta(seconds=secs_)), "category": "SafetyCar", "flag": None, "scope": "Track",
+                       "message": msg_, "lap_number": 1, "driver_number": None, "sector": None})
+    if key == 9002:    # the 2026 red-flag wording: no flag value. Placed after the last lap of the race (40 of the session's 45 minutes) so no lap is touched.
+        rc.append({"session_key": key, "meeting_key": mk, "date": iso(start + timedelta(minutes=40)), "category": "Other", "flag": None, "scope": None,
+                   "message": "RED FLAG - RACE SUSPENDED", "lap_number": 12, "driver_number": None, "sector": None})
+        # 2026 pattern: a TRACK CLEAR arrives while the race is still suspended; only the restart ('SESSION STARTED') ends the red flag
+        rc.append({"session_key": key, "meeting_key": mk, "date": iso(start + timedelta(minutes=41)), "category": "Flag", "flag": "CLEAR", "scope": "Track",
+                   "message": "TRACK CLEAR", "lap_number": 12, "driver_number": None, "sector": None})
+        rc.append({"session_key": key, "meeting_key": mk, "date": iso(start + timedelta(minutes=43)), "category": "SessionStatus", "flag": None, "scope": None,
+                   "message": "SESSION STARTED", "lap_number": 12, "driver_number": None, "sector": None})
     save("race_control", key, rc)
     # results
     res = []
