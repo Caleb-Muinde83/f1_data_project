@@ -177,7 +177,7 @@ f1_data_project/
 │   │   ├── marts/core/       dim_drivers, dim_driver_session, dim_sessions, dim_circuits
 │   │   ├── marts/analytics/  fct_* marts and dim_session_corners
 │   │   └── semantic/         MetricFlow semantic models and metrics
-│   ├── tests/                47 singular tests (9 of them run only on the CI fixtures) plus two generic tests
+│   ├── tests/                51 singular tests (11 of them run only on the CI fixtures) plus two generic tests
 │   └── ci/                   synthetic data generator, semantic check, BigQuery emulator runner
 ├── analytics/f1_strategy/    Monte Carlo strategy simulator and its tests
 ├── dashboards/               Streamlit app: data.py, charts/, components/, workspaces/
@@ -193,7 +193,7 @@ Navigation is organised by role (Race Engineer, Race Analyst, Race Data Scientis
 
 ## Verification status
 
-`make ci-test` was run on synthetic data and passes: Python unit tests (44 airflow, 16 strategy, 8 CI-script), 170 dbt nodes (58 models, 1 seed, 111 tests; 1 expected warning) on DuckDB 2.0.1 with dbt-duckdb 1.11, and 156 dashboard test cases. The BigQuery emulator comparison in `docs/ANALYTICS_GUIDE.md` was not re-run after the restart-lap, slow-stop and compound-model changes.
+`make ci-test` was run on synthetic data and passes: Python unit tests (44 airflow, 16 strategy, 8 CI-script), 174 dbt nodes (58 models, 1 seed, 115 tests; 1 expected warning) on DuckDB 2.0.1 with dbt-duckdb 1.11, and 158 dashboard test cases. The BigQuery emulator comparison in `docs/ANALYTICS_GUIDE.md` was not re-run after the restart-lap, slow-stop and compound-model changes.
 
 Not verified: the Docker containers and dbt inside Airflow, real BigQuery, GCS and Composer, OpenTofu changes, real speech-to-text, and the full pipeline on real data. `docs/ANALYTICS_GUIDE.md` has the full table, and `docs/CHANGES.md` and `docs/ISSUES_CHECKLIST.md` record what real-data runs found and fixed.
 

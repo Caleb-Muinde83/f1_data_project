@@ -222,6 +222,8 @@ models:
     columns:
       - name: circuit_key
         data_tests: [unique, not_null]
+      - name: median_green_time_lost_vs_field_seconds
+        description: "Median time lost by a green-flag stop against the cars running at the same time (time_lost_vs_field_seconds): the like-for-like denominator of neutralisation_discount_ratio."
       - name: red_flag_stops
         description: "Stops whose in-lap or out-lap ran under a red flag: left out of every median."
         data_tests: [not_null]

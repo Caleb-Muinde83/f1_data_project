@@ -41,14 +41,23 @@ classified AS (
     WHERE race_control_timestamp IS NOT NULL
 ),
 
+streams_raw AS (
+    SELECT
+        *,
+        MIN(CASE WHEN is_resume THEN ts END) OVER (PARTITION BY session_key, track_status ORDER BY ts ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING) AS next_resume_ts,
+        MIN(CASE WHEN is_start THEN ts END) OVER (PARTITION BY session_key, track_status ORDER BY ts ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING) AS next_start_ts,
+        LEAD(ts) OVER (PARTITION BY session_key, track_status ORDER BY ts) AS next_event_ts
+    FROM classified
+    WHERE track_status IS NOT NULL
+),
+
 streams AS (
     SELECT
         *,
-        -- a red flag ends at the next restart ('SESSION STARTED') when there is one, otherwise at the next green/clear track flag as before; SC and VSC have no restart event
-        COALESCE(MIN(CASE WHEN is_resume THEN ts END) OVER (PARTITION BY session_key, track_status ORDER BY ts ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING),
-                 LEAD(ts) OVER (PARTITION BY session_key, track_status ORDER BY ts)) AS next_ts
-    FROM classified
-    WHERE track_status IS NOT NULL
+        -- a red flag ends at the next restart ('SESSION STARTED') when that restart comes BEFORE the next red flag begins; otherwise at the next green/clear track flag as before.
+        -- (A restart that belongs to a later stoppage must not stretch an earlier, already cleared one over the gap between them.) SC and VSC have no restart event.
+        CASE WHEN next_resume_ts IS NOT NULL AND (next_start_ts IS NULL OR next_resume_ts < next_start_ts) THEN next_resume_ts ELSE next_event_ts END AS next_ts
+    FROM streams_raw
 ),
 
 starts AS (

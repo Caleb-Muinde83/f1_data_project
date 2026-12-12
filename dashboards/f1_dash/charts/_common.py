@@ -10,10 +10,11 @@ COMPOUND_COLOURS = {"SOFT": "#e10600", "MEDIUM": "#ffd12e", "HARD": "#dddddd", "
 
 
 def compound_label(value) -> str:
-    """The compound as it should read on a chart or in a sentence: the name, or UNKNOWN_COMPOUND_LABEL for UNKNOWN / TEST_UNKNOWN / missing."""
-    if value is None or str(value).strip() == "" or str(value).lower() in ("nan", "none", "<na>", "nat") or str(value).upper() in ("UNKNOWN", "TEST_UNKNOWN"):
+    """The compound as it should read on a chart or in a sentence: the name, or UNKNOWN_COMPOUND_LABEL for UNKNOWN / TEST_UNKNOWN / missing (padding is ignored)."""
+    text = "" if value is None else str(value).strip()
+    if text == "" or text.lower() in ("nan", "none", "<na>", "nat") or text.upper() in ("UNKNOWN", "TEST_UNKNOWN"):
         return UNKNOWN_COMPOUND_LABEL
-    return str(value)
+    return text
 
 
 def with_compound_label(df, col: str = "tyre_compound"):

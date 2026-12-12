@@ -330,3 +330,19 @@ def test_stop_time_lost_against_the_field_is_available_for_a_neutralised_stop():
     c.execute("UPDATE fct_pit_stops SET time_lost_vs_field_seconds = 11.0 WHERE stop_number = 2")      # the VSC stop of the in-memory table: 12.5 s against its own pace, 11 s against the field
     ps = data.pit_stops(c, 1).set_index("stop_number")
     assert pd.isna(ps.loc[2, "time_lost_seconds"]) and ps.loc[2, "time_lost_vs_field_seconds"] == 11.0
+
+
+def test_a_practice_or_qualifying_driver_with_stints_but_no_timed_lap_stays_on_the_stint_chart():
+    c = mem()
+    c.execute("INSERT INTO dim_driver_session VALUES (2, 3, 'PIA')")
+    c.execute("INSERT INTO fct_stints VALUES (2, 3, 1, 'SOFT', 1, 3, 3, NULL, NULL)")        # qualifying: out-laps and in-laps only, no timed lap
+    assert "PIA" in set(data.stints(c, 2)["driver"]) and data.dns_drivers(c, 2) == []         # not DNS (dns_drivers agrees), so not hidden
+    assert "PIA" not in set(data.stints(c, 1)["driver"])                                       # in a Race the same driver IS left out: no timed lap at all
+
+
+def test_a_padded_unknown_compound_gets_the_unknown_label():
+    for raw in (" UNKNOWN ", "TEST_UNKNOWN ", "\tunknown", "  ", " nan "):
+        assert compound_label(raw) == UNKNOWN_COMPOUND_LABEL
+    assert compound_label(" SOFT ") == "SOFT"
+    st_ = pd.DataFrame({"driver": ["A", "B"], "stint_number": 1, "tyre_compound": [" UNKNOWN ", "TEST_UNKNOWN "], "first_lap": 1, "last_lap": 10, "degradation_seconds_per_lap": 0.0})
+    assert [t.name for t in charts.stint_gantt_fig(st_).data] == [UNKNOWN_COMPOUND_LABEL]

@@ -70,7 +70,10 @@ def lap_pace(con, session_key: int):
 # A driver who never set a lap time has nothing to show on a stint or pit chart. OpenF1 can still list a stint (or even a lap row with no time) for a car that
 # did not start (real data, Shanghai 2026: NOR, PIA, BOR and ALB), so the filter is "classified DNS, or no timed lap at all", not either test alone.
 _STARTED = """AND NOT EXISTS (SELECT 1 FROM fct_race_results r WHERE r.session_key = {a}.session_key AND r.driver_number = {a}.driver_number AND r.classification_status = 'DNS')
-        AND EXISTS (SELECT 1 FROM fct_lap_performance lp WHERE lp.session_key = {a}.session_key AND lp.driver_number = {a}.driver_number AND lp.lap_time_seconds IS NOT NULL)"""
+        AND (NOT EXISTS (SELECT 1 FROM dim_sessions ds WHERE ds.session_key = {a}.session_key AND ds.session_type IN ('Race', 'Sprint'))
+             OR EXISTS (SELECT 1 FROM fct_lap_performance lp WHERE lp.session_key = {a}.session_key AND lp.driver_number = {a}.driver_number AND lp.lap_time_seconds IS NOT NULL))"""
+# the no-timed-lap test applies to Race and Sprint only, exactly as in dns_drivers(): in practice and qualifying a driver with stints but no timed lap (out-laps and in-laps only)
+# is a driver who ran, not one who did not start, and must stay on the stint chart.
 
 
 def dns_drivers(con, session_key: int) -> list:

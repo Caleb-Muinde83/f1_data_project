@@ -166,6 +166,15 @@ for key, mk, stype, sname, start in SESSIONS:
         # the 2026 wording ('VSC DEPLOYED', real data: Montreal 2026) must make a period too; left unclosed on purpose (the cap logic is tested on it)
         rc.append({"session_key": key, "meeting_key": mk, "date": iso(starts[(1, 10)] + timedelta(seconds=10)), "category": "SafetyCar", "flag": None, "scope": "Track",
                    "message": "VSC DEPLOYED", "lap_number": 10, "driver_number": None, "sector": None})
+    if key == 9002:    # an earlier red flag (the 2023-2025 form: flag RED) that a TRACK CLEAR closes, with no restart before the next red flag begins
+        rc.append({"session_key": key, "meeting_key": mk, "date": iso(start + timedelta(minutes=30)), "category": "Flag", "flag": "RED", "scope": "Track",
+                   "message": "RED FLAG", "lap_number": 12, "driver_number": None, "sector": None})
+        rc.append({"session_key": key, "meeting_key": mk, "date": iso(start + timedelta(minutes=32)), "category": "Flag", "flag": "CLEAR", "scope": "Track",
+                   "message": "TRACK CLEAR", "lap_number": 12, "driver_number": None, "sector": None})
+        # a VSC that starts and ends before any lap has a start time (laps begin 120 s after the session start): a lap-1 event, not a missing one
+        for secs_, msg_ in ((30, "VSC DEPLOYED"), (60, "VSC ENDING")):
+            rc.append({"session_key": key, "meeting_key": mk, "date": iso(start + timedelta(seconds=secs_)), "category": "SafetyCar", "flag": None, "scope": "Track",
+                       "message": msg_, "lap_number": 1, "driver_number": None, "sector": None})
     if key == 9002:    # the 2026 red-flag wording: no flag value. Placed after the last lap of the race (40 of the session's 45 minutes) so no lap is touched.
         rc.append({"session_key": key, "meeting_key": mk, "date": iso(start + timedelta(minutes=40)), "category": "Other", "flag": None, "scope": None,
                    "message": "RED FLAG - RACE SUSPENDED", "lap_number": 12, "driver_number": None, "sector": None})
