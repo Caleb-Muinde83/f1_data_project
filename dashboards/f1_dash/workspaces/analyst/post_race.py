@@ -53,6 +53,10 @@ def render(con):
         plot.show(charts.degradation_fig(stints), st)
         panel("Pit stops", "measured", note="Pit-lane time is not stationary time (stationary_time_seconds is the time in the box where OpenF1 reports it). time_lost_seconds is only meaningful for green-flag stops, so it is left empty for a stop under a safety car, VSC or red flag (is_under_neutralisation): the in/out laps are slow for everyone there.")
         plot.show(charts.pit_duration_fig(ps), st)
+        if "is_implausible_pit_time" in ps and ps["is_implausible_pit_time"].fillna(False).astype(bool).any():
+            n_long = int(ps["is_implausible_pit_time"].fillna(False).astype(bool).sum())
+            st.caption(f"{n_long} stop{'s' if n_long != 1 else ''} longer than 3 minutes (the race was red-flagged, or a car sat in the pit lane) {'are' if n_long != 1 else 'is'} not drawn: "
+                       "they stay in the table below and are left out of every pit-loss median.")
         st.dataframe(ps, width="stretch", hide_index=True)
         panel("Undercut / overcut contests", "estimated", source="fct_undercut_overcut")
         uc = data.undercuts(con, sk)

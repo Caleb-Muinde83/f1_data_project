@@ -24,12 +24,13 @@ classified AS (
         CASE
             WHEN upper(message) LIKE 'VIRTUAL SAFETY CAR%' OR upper(message) LIKE 'VSC %' THEN 'VSC'
             WHEN upper(message) LIKE 'SAFETY CAR%' THEN 'SC'
-            WHEN upper(flag) = 'RED' AND coalesce(upper(scope), 'TRACK') = 'TRACK' THEN 'RED'
+            -- 2026 feed: 'RED FLAG - RACE SUSPENDED' arrives with NO flag value (2023-2025: flag = 'RED'), so the message is matched too
+            WHEN (upper(flag) = 'RED' OR upper(message) LIKE 'RED FLAG%') AND coalesce(upper(scope), 'TRACK') = 'TRACK' THEN 'RED'
             WHEN upper(flag) IN ('GREEN', 'CLEAR') AND coalesce(upper(scope), 'TRACK') = 'TRACK' THEN 'RED'
         END AS track_status,
         CASE
             WHEN upper(message) LIKE '%DEPLOYED%' THEN TRUE
-            WHEN upper(flag) = 'RED' THEN TRUE
+            WHEN upper(flag) = 'RED' OR upper(message) LIKE 'RED FLAG%' THEN TRUE
             ELSE FALSE
         END AS is_start
     FROM rc

@@ -9,12 +9,12 @@ WITH targets AS (
     WHERE session_type IN ('Race', 'Sprint')
 ),
 stops AS (
-    SELECT p.is_under_neutralisation, p.pit_lane_time_seconds, p.time_lost_seconds, s.circuit_key, s.session_start_time
+    SELECT p.is_under_neutralisation, p.is_red_flag_stop, p.is_implausible_pit_time, p.pit_lane_time_seconds, p.time_lost_seconds, s.circuit_key, s.session_start_time
     FROM {{ ref('fct_pit_stops') }} p
     JOIN {{ ref('dim_sessions') }} s ON p.session_key = s.session_key
 ),
 visible AS (
-    SELECT t.as_of_session_key, t.circuit_key, s.is_under_neutralisation, s.pit_lane_time_seconds, s.time_lost_seconds
+    SELECT t.as_of_session_key, t.circuit_key, s.is_under_neutralisation, s.is_red_flag_stop, s.is_implausible_pit_time, s.pit_lane_time_seconds, s.time_lost_seconds
     FROM targets t
     JOIN stops s ON s.circuit_key = t.circuit_key AND s.session_start_time < t.as_of_time
 ),
@@ -22,16 +22,18 @@ medians AS (
     -- exact medians via window functions (BigQuery has no exact grouped median), exactly as in fct_pit_loss_by_circuit
     SELECT
         *,
-        {{ f1_median_over('CASE WHEN NOT is_under_neutralisation THEN pit_lane_time_seconds END', 'as_of_session_key') }} AS med_green_lane,
-        {{ f1_median_over('CASE WHEN NOT is_under_neutralisation THEN time_lost_seconds END', 'as_of_session_key') }} AS med_green_lost,
-        {{ f1_median_over('CASE WHEN is_under_neutralisation THEN time_lost_seconds END', 'as_of_session_key') }} AS med_neutralised_lost
+        {{ f1_median_over('CASE WHEN NOT is_under_neutralisation AND NOT is_implausible_pit_time THEN pit_lane_time_seconds END', 'as_of_session_key') }} AS med_green_lane,
+        {{ f1_median_over('CASE WHEN NOT is_under_neutralisation AND NOT is_implausible_pit_time THEN time_lost_seconds END', 'as_of_session_key') }} AS med_green_lost,
+        {{ f1_median_over('CASE WHEN is_under_neutralisation AND NOT is_red_flag_stop AND NOT is_implausible_pit_time THEN time_lost_seconds END', 'as_of_session_key') }} AS med_neutralised_lost
     FROM visible
 )
 SELECT
     as_of_session_key, circuit_key,
     COUNT(*) AS stops_observed,
-    COUNT(CASE WHEN NOT is_under_neutralisation THEN 1 END) AS green_stops,
-    COUNT(CASE WHEN is_under_neutralisation THEN 1 END) AS neutralised_stops,
+    COUNT(CASE WHEN NOT is_under_neutralisation AND NOT is_implausible_pit_time THEN 1 END) AS green_stops,
+    COUNT(CASE WHEN is_under_neutralisation AND NOT is_red_flag_stop AND NOT is_implausible_pit_time THEN 1 END) AS neutralised_stops,
+    COUNT(CASE WHEN is_red_flag_stop THEN 1 END) AS red_flag_stops,
+    COUNT(CASE WHEN is_implausible_pit_time THEN 1 END) AS excluded_long_stops,
     MAX(med_green_lane) AS median_green_pit_lane_time_seconds,
     MAX(med_green_lost) AS median_green_time_lost_seconds,
     MAX(med_neutralised_lost) AS median_neutralised_time_lost_seconds,

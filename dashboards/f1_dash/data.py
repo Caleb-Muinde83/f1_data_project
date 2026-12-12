@@ -97,10 +97,12 @@ def pit_stops(con, session_key: int, include_dns: bool = False):
     """One row per pit stop. `time_lost_seconds` is NULL for a stop under SC/VSC/red: the in- and out-laps are slow for everybody there, so the figure
     is not the cost of the stop (it stays in the warehouse for the pit-loss medians, which keep the two kinds apart). Drivers who did not start are left out."""
     guard = "" if include_dns else _STARTED.format(a="p")
+    red = "p.is_red_flag_stop" if column_exists(con, "fct_pit_stops", "is_red_flag_stop") else "FALSE AS is_red_flag_stop"
+    long_ = "p.is_implausible_pit_time" if column_exists(con, "fct_pit_stops", "is_implausible_pit_time") else "(p.pit_lane_time_seconds > 180) AS is_implausible_pit_time"
     return q(con, f"""SELECT d.driver_acronym AS driver, p.stop_number, p.lap_number, p.compound_before, p.compound_after,
         p.pit_lane_time_seconds, p.stationary_time_seconds,
         CASE WHEN COALESCE(p.is_under_neutralisation, FALSE) THEN NULL ELSE p.time_lost_seconds END AS time_lost_seconds,
-        p.net_positions_gained, p.is_under_neutralisation, p.is_slow_stop
+        p.net_positions_gained, p.is_under_neutralisation, p.is_slow_stop, {red}, {long_}
         FROM fct_pit_stops p LEFT JOIN dim_driver_session d USING (session_key, driver_number)
         WHERE p.session_key = ? {guard} ORDER BY p.lap_number, d.driver_acronym""", [session_key])
 

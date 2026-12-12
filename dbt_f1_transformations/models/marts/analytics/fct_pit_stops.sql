@@ -42,6 +42,11 @@ SELECT
     position_before_stop - position_after_stop AS net_positions_gained,
     -- a stop is neutralised when its in-lap OR its out-lap runs under SC/VSC/red: a lap-9 stop whose out-lap is the first safety-car lap is not a green stop
     (COALESCE(in_lap_track_status IN ('SC', 'VSC', 'RED'), FALSE) OR COALESCE(out_lap_track_status IN ('SC', 'VSC', 'RED'), FALSE)) AS is_under_neutralisation,
+    -- a red-flag stop: the car sat in the pit lane while the race was suspended (pit-lane times of 1,200-2,500 s), so neither time_lost nor the lane time is a cost of stopping
+    (COALESCE(in_lap_track_status = 'RED', FALSE) OR COALESCE(out_lap_track_status = 'RED', FALSE)) AS is_red_flag_stop,
+    -- longer than var max_plausible_pit_lane_seconds: a red flag (also one the race control messages did not announce in a form we recognise), a car parked or retired in the
+    -- pit lane, or bad data. Such a stop is kept in the table but never enters a median (fct_pit_loss_by_circuit, fct_pit_loss_asof).
+    pit_lane_time_seconds > {{ var('max_plausible_pit_lane_seconds', 180) }} AS is_implausible_pit_time,
     {{ f1_median_over('pit_lane_time_seconds', 'session_key') }} AS session_median_pit_lane_time_seconds,
     pit_lane_time_seconds > {{ f1_median_over('pit_lane_time_seconds', 'session_key') }} + {{ var('slow_stop_margin_seconds') }} AS is_slow_stop,
     RANK() OVER (PARTITION BY session_key ORDER BY pit_lane_time_seconds) AS pit_lane_rank

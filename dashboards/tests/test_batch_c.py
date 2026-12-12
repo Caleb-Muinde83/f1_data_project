@@ -307,3 +307,17 @@ def test_the_engineer_pages_say_what_the_corner_numbers_are_averages_of(warehous
     assert any("average over their representative" in c.value for c in at.caption)
     q = _page_with("engineer.pre_race", warehouse_path, session=9002, meeting=1001)
     assert not q.exception, [str(e.value) for e in q.exception]
+
+
+def test_long_red_flag_stops_are_flagged_and_left_out_of_the_pit_duration_chart():
+    c = mem()
+    c.execute("ALTER TABLE fct_pit_stops ALTER pit_lane_time_seconds TYPE DOUBLE")                 # the VALUES literals made it DECIMAL(3,1)
+    c.execute("ALTER TABLE fct_pit_stops ADD COLUMN is_red_flag_stop BOOLEAN; ALTER TABLE fct_pit_stops ADD COLUMN is_implausible_pit_time BOOLEAN")
+    c.execute("UPDATE fct_pit_stops SET is_red_flag_stop = FALSE, is_implausible_pit_time = FALSE; "
+              "UPDATE fct_pit_stops SET pit_lane_time_seconds = 1572.5, is_red_flag_stop = TRUE, is_implausible_pit_time = TRUE WHERE stop_number = 2")
+    ps = data.pit_stops(c, 1)
+    assert ps["is_implausible_pit_time"].sum() == 1 and ps["is_red_flag_stop"].sum() == 1
+    fig = charts.pit_duration_fig(ps)
+    assert max(max(t.y) for t in fig.data if len(t.y)) < 100                         # the 1,572 s stop does not flatten the chart
+    old = data.pit_stops(mem(), 1)                                                    # a warehouse without the columns: derived from the lane time
+    assert list(old["is_implausible_pit_time"]) == [False, False] and not old["is_red_flag_stop"].any()

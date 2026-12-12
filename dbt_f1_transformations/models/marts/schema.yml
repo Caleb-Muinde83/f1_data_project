@@ -91,6 +91,12 @@ models:
     data_tests:
       - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, stop_number]}}
     columns:
+      - name: is_red_flag_stop
+        description: "TRUE when the in-lap or out-lap ran under a red flag: the car waited in the pit lane, so lane time and time_lost are not the cost of a stop."
+        data_tests: [not_null]
+      - name: is_implausible_pit_time
+        description: "TRUE when pit_lane_time_seconds exceeds var max_plausible_pit_lane_seconds (red flag, car parked in the pit lane, bad data). Kept in the table, never in a median."
+        data_tests: [not_null]
       - name: pit_lane_time_seconds
         description: "Pit entry to exit as reported by OpenF1 (lane_duration; the legacy pit_duration field is used only for files written before the rename). NOT stationary time."
         data_tests: [not_null]
@@ -210,10 +216,16 @@ models:
           - accepted_values: {arguments: {values: ['SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET']}}
 
   - name: fct_pit_loss_by_circuit
-    description: "Typical pit stop cost per circuit, split into green-flag and neutralised stops."
+    description: "Typical pit stop cost per circuit, split into green-flag and neutralised (SC/VSC) stops. Red-flag stops and stops longer than var max_plausible_pit_lane_seconds are counted but never enter a median."
     columns:
       - name: circuit_key
         data_tests: [unique, not_null]
+      - name: red_flag_stops
+        description: "Stops whose in-lap or out-lap ran under a red flag: left out of every median."
+        data_tests: [not_null]
+      - name: excluded_long_stops
+        description: "Stops with a pit-lane time above var max_plausible_pit_lane_seconds: left out of every median."
+        data_tests: [not_null]
 
   - name: fct_pit_loss_asof
     description: "Leakage-safe pit stop cost: one row per Race/Sprint session (as_of_session_key), from stops at its circuit in sessions that started BEFORE it. Use this, not fct_pit_loss_by_circuit, for anything that claims to be known before or during a race. No row when no earlier stop exists at the circuit."

@@ -97,3 +97,11 @@ the original models and an independent reference in SQLite.
 | Corner averages in qualifying | qualifying and practice use each driver's fastest complete lap; the basis is stated | `data.corners` |
 | Finishing-position evaluation | scored on classified cars only, against a "finish = grid" benchmark; retirements compared as a count; base rate built from the same kind of session | `insights.evaluate_finishing`, `data.grid_finish_history` |
 | Doc counts | README counts updated to the measured ones | `README.md` |
+
+### Batch C follow-ups (real-data findings)
+
+| Finding | Change |
+|---|---|
+| 2026 feed words the virtual safety car "VSC DEPLOYED" / "VSC ENDING" (Montreal 2026: three VSCs gave no period, so the field ran 27 s slower on "green-flag" laps) | `int_track_status_periods` also matches `VSC %` messages |
+| 2026 feed sends "RED FLAG - RACE SUSPENDED" with no flag value (2023-2025: flag = RED) | RED periods are also recognised from the message |
+| Red-flag stops (pit-lane times 1,200-2,500 s) in the pit-loss medians: a neutralised median of 1,900 s at one circuit | `is_red_flag_stop`, `is_implausible_pit_time` (var `max_plausible_pit_lane_seconds`, 180) on `fct_pit_stops`; the medians skip them and the circuit tables count them (`red_flag_stops`, `excluded_long_stops`); `assert_pit_lane_time_plausible` only warns for unexplained stops; new `assert_circuit_neutralised_loss_is_plausible` |

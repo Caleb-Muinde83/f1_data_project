@@ -166,6 +166,9 @@ for key, mk, stype, sname, start in SESSIONS:
         # the 2026 wording ('VSC DEPLOYED', real data: Montreal 2026) must make a period too; left unclosed on purpose (the cap logic is tested on it)
         rc.append({"session_key": key, "meeting_key": mk, "date": iso(starts[(1, 10)] + timedelta(seconds=10)), "category": "SafetyCar", "flag": None, "scope": "Track",
                    "message": "VSC DEPLOYED", "lap_number": 10, "driver_number": None, "sector": None})
+    if key == 9002:    # the 2026 red-flag wording: no flag value. Placed after the last lap of the race (40 of the session's 45 minutes) so no lap is touched.
+        rc.append({"session_key": key, "meeting_key": mk, "date": iso(start + timedelta(minutes=40)), "category": "Other", "flag": None, "scope": None,
+                   "message": "RED FLAG - RACE SUSPENDED", "lap_number": 12, "driver_number": None, "sector": None})
     save("race_control", key, rc)
     # results
     res = []

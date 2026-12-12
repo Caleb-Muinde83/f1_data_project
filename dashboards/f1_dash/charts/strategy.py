@@ -36,6 +36,11 @@ def strategy_fig(rows: list):
 def pit_duration_fig(df: pd.DataFrame):
     if lacks(df, "driver", "stop_number", "pit_lane_time_seconds", "is_slow_stop"):
         return empty("No pit stops")
+    # a stop of 20-40 minutes (the race was red-flagged and the car waited in the pit lane) would flatten every other bar to nothing: it is not drawn, the page says how many
+    if "is_implausible_pit_time" in df:
+        df = df[~df["is_implausible_pit_time"].fillna(False).astype(bool)]
+        if df.empty:
+            return empty("No pit stops (the only stops were red-flag stops)")
     fig = go.Figure()
     slow = df["is_slow_stop"].fillna(False).astype(bool)
     label = df["driver"] + " #" + df["stop_number"].astype(str)
