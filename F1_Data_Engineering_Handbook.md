@@ -6,7 +6,7 @@
 
 This book turns the raw build logs of a real project into a **curriculum**. You will start with an empty folder and finish with a working **Formula 1 analytics warehouse**: raw data pulled from the **OpenF1 API** by **Apache Airflow**, stored as **Parquet**, cleaned and modelled by **dbt** inside **DuckDB**, explored with SQL tools, visualised in **Power BI**, and prepared for the cloud with **OpenTofu** on **Google Cloud**.
 
-**This is the third edition of the handbook.** The chapters and the order are unchanged: new material was added *inside* the chapter where it belongs, and a few code blocks were replaced with the current version from the repository. Section **What Changed in This Edition** (just below the chapter map) lists what the second edition moved, and the table **What Changed in the Third Edition** under it lists the third edition's changes, which are confined to Chapters 1, 3, 5, 6, 7, 8, 11 and 12, one renamed variable in Chapter 10, and the appendices. The third edition is about **session-scoped incremental builds**: each extraction run now builds only its own sessions.
+**This is the fourth edition of the handbook.** The chapters and the order are unchanged: new material was added *inside* the chapter where it belongs, and a few code blocks were replaced with the current version from the repository. Section **What Changed in This Edition** (just below the chapter map) lists what the second edition moved, and the table **What Changed in the Third Edition** under it lists the third edition's changes, which are confined to Chapters 1, 3, 5, 6, 7, 8, 11 and 12, one renamed variable in Chapter 10, and the appendices. The third edition is about **session-scoped incremental builds**: each extraction run now builds only its own sessions. The fourth edition is a **correctness pass** over the models and dashboards, driven by a review of real-data runs: pit-stop timing and red-flag handling, restart laps, leakage-safe marts, the 104 "no data" brake code and a batch of dashboard labels. Its changes are listed in the table **What Changed in the Fourth Edition**, and they touch Chapters 5, 6, 7, 9, 11 and 12 and the appendices.
 
 Every chapter follows the same rhythm: **why** the technology exists, **what** you will build, **how** to build it step by step, and a **Learner Pitfalls & Troubleshooting** section made of errors that were actually hit while building this project, each with its root cause and fix.
 
@@ -41,14 +41,15 @@ This book separates **what the build logs prove** from **what is only scaffolded
 | Airflow in Docker, hook, pool, universal extractor | **[VERIFIED]** |
 | Extraction hardening (chunking, backoff, sanitiser, Parquet) | **[VERIFIED]** |
 | Extraction additions: run metadata, atomic writes, skip-existing, fan-out guard, manifest, failure alerts | **[VERIFIED ON SYNTHETIC DATA]** (unit tests; DAG parsed with real Airflow 2.10.5). The third edition's structured results, manifest statuses and scoped dbt step were then run in Docker on real data: see Chapter 8 |
-| dbt + DuckDB: sources, staging, marts, tests | **[VERIFIED]** on real data in the build logs; the current 143-node project (56 models, 1 seed, 86 tests) is **[VERIFIED ON SYNTHETIC DATA]**: `make ci-test` passed on DuckDB 1.5.6 and 2.0.0 for the second edition, and the third edition's full fixtures build passed on DuckDB 2.0.0 (142 pass, 1 warning) |
+| dbt + DuckDB: sources, staging, marts, tests | **[VERIFIED]** on real data in the build logs; the current 174-node project (58 models, 1 seed, 115 tests) is **[VERIFIED ON SYNTHETIC DATA]**: `make ci-test` passed on DuckDB 1.5.6 and 2.0.0 for the second edition, the third edition's full fixtures build passed on DuckDB 2.0.0 (142 pass, 1 warning), and the fourth edition's passed on DuckDB 2.0.1 with dbt-duckdb 1.12 (173 pass, 1 warning) |
 | Pit strategy: compound pace model, pit loss, undercut/overcut | **[VERIFIED ON SYNTHETIC DATA]** (also built on real data; see Chapter 6 pitfalls) |
+| Data-correctness review and "Batch C": `lane_duration` and `stationary_time_seconds`, restart laps, red-flag stops, field-relative pit cost, leakage-safe `_asof` marts, the brake 104 fix and the dashboard labels | **[VERIFIED ON SYNTHETIC DATA]** (`make ci-test`). The review's own changes were also built on the author's real warehouse (see `docs/CHANGES_DATA_REVIEW.md`); the Batch C follow-ups and the pull-request review fixes were checked on the fixtures and unit tests only |
 | Safety-car risk model and the Monte Carlo strategy simulator | **[VERIFIED ON SYNTHETIC DATA]** (the simulator is unit-tested against hand-calculated totals; **not validated against real races**) |
 | Telemetry: ASOF joins, distance axis, derived corners and apex speeds | **[VERIFIED ON SYNTHETIC DATA]** (a full real-data build of `fct_telemetry` took 1 h 25 min: see Chapter 7) |
 | Telemetry export to a partitioned Parquet lake | **[VERIFIED]** (a 43 minute export) |
 | Team radio transcription (faster-whisper) and `fct_radio_messages` | **[CODE FINAL, RUN NOT CONFIRMED]** (logic unit-tested with a fake model; real speech-to-text never run) |
 | Harlequin, DBeaver, Power BI over ODBC (16 mart tables in the first-edition build) | **[VERIFIED]** |
-| Streamlit dashboards | **[VERIFIED ON SYNTHETIC DATA]** (104 headless tests; `docs/CHANGES.md` records further fixes made after running the pages on real data) |
+| Streamlit dashboards | **[VERIFIED ON SYNTHETIC DATA]** (158 headless tests; `docs/CHANGES.md` records further fixes made after running the pages on real data) |
 | MetricFlow semantic layer (7 semantic models, 22 metrics) | **[VERIFIED ON SYNTHETIC DATA]** (config validation plus 7 metrics cross-checked against hand-written SQL) |
 | dbt triggered from inside Airflow (`run_dbt_build`), scoped to the sessions a run wrote | **[VERIFIED]** on real data in Docker (one `latest` run; the multi-chunk plan, `dbt_scope=full` and the full-refresh guard are unit-tested only) |
 | Session-scoped incremental telemetry (replace-by-session, scope-aware tests, truncation guard, equivalence check) | **[VERIFIED]**: equivalence check on the generated dataset, a damage-and-restore test on a copy of the real warehouse, and one live Docker run that left every other session's row counts unchanged. BigQuery: compile and full build only |
@@ -166,6 +167,20 @@ The third edition adds one idea, **session-scoped incremental builds**, and brin
 | 11 | `ci.yml` replaced; new Task 4: the truncation guard and the equivalence check; new pitfalls |
 | 12 | Run order and error index updated |
 | Appendices | Directory tree updated; glossary gains the new terms |
+
+## **What Changed in the Fourth Edition**
+
+The fourth edition adds no chapter and no new idea. It brings the book in line with the repository after a **data-correctness review** of real-data runs (`docs/CHANGES_DATA_REVIEW.md`), the "Batch C" fixes that followed it, and a review of the pull request that carried them. Chapters 1 to 4, 8 and 10 are unchanged.
+
+| Chapter | What was added or replaced |
+|---|---|
+| 5 | `dbt_project.yml` replaced (six new variables); `stg_pit` reads `lane_duration` and `stop_duration`; `stg_laps` comment on `speed_trap_st` |
+| 6 | `int_track_status_periods` (the short VSC wording, red flags without a flag value, a red flag ends at the restart), `int_lap_context` (API-flagged out-laps, restart laps), `fct_lap_performance`, `fct_pit_stops` (stationary time, red-flag and implausible stops, cost against the field), `fct_race_results` (Sprint grid fallback), `fct_compound_pace_model`, `fct_pit_loss_by_circuit`, `fct_undercut_overcut`, `fct_safety_car_events`, the strategy simulator (`p_best`, as-of inputs) and `schema.yml` replaced; two new models, `fct_pit_loss_asof` and `fct_safety_car_hazard_asof`; the table of singular tests now lists 51 tests (19 added); new pitfalls |
+| 7 | `fct_telemetry_lap_summary` replaced: a brake of 104 is "no data", not braking; new pitfall |
+| 9 | The pre-race rule about leakage, the labels and caveats added in Batch C, the test count (158); the stint chart snippet |
+| 11 | Expected counts in the `make ci-test` table |
+| 12 | Error index gains the new symptoms |
+| Appendices | Directory tree and glossary updated; the `pit` endpoint's fields |
 
 ---
 
@@ -2090,7 +2105,12 @@ vars:
   drs_range_seconds: 1.0            # within this gap to the car ahead => "in DRS range"
   dirty_air_seconds: 2.0            # within this gap => aerodynamic wake effects likely
   slow_stop_margin_seconds: 3.0     # pit lane time above session median + margin => slow stop
+  min_field_cars_for_reference: 3        # a stop's cost against the field needs this many reference laps (other cars, not in/out laps) for each of its two laps
+  field_reference_window_seconds: 45     # reference laps = laps of other cars that STARTED within this many seconds of the stopper's in-lap / out-lap start
+  max_plausible_pit_lane_seconds: 180   # a stop longer than this (red flag, car parked in the pit lane) is kept but never enters a pit-loss median
+  restart_laps_excluded: 2          # laps after a neutralisation that are kept out of the clean/representative laps (0 = off)
   min_stint_laps_for_degradation: 5 # regression needs at least this many representative laps
+  fresh_pace_extrapolation_tolerance_laps: 3   # a compound fit whose first clean lap is older than this has an EXTRAPOLATED 'fresh tyre pace'
   distance_bin_metres: 10           # resolution of the distance-domain telemetry trace
   telemetry_max_unknown_lap_seconds: 200   # telemetry window for a lap whose duration OpenF1 omits
   telemetry_lap_tolerance_seconds: 2       # grace after lap_start + lap_duration before a sample stops belonging to the lap
@@ -2125,7 +2145,7 @@ vars:
   bq_incremental_strategy: insert_overwrite   # use 'merge' where scripting (insert_overwrite) is unavailable
   export_data: false
   # Build the radio transcript models. Leave false until radio_transcripts_*_extracted.parquet files exist.
-  enable_radio_transcripts: false
+  enable_radio_transcripts: true
 
 models:
   dbt_f1_transformations:
@@ -2161,7 +2181,7 @@ This sets the rule from Chapter 4: everything in `staging/` is a **view**, every
 
 **Session scope (third edition).** The first variable, `session_keys`, is empty by default. When it is set, for example `--vars '{session_keys: [9158]}'`, dbt builds the telemetry group for **only those sessions and replaces them** instead of appending (Chapter 7 explains how); Airflow sets it for you (Chapter 8). `telemetry_only_sessions` is the first edition's name for the same variable and still works as an alias. The tags under `models:` are how Airflow selects the group (`--select tag:telemetry_group`) or leaves it out (`--exclude tag:telemetry_group`).
 
-The long `vars:` block is new in the second edition. It holds every **tunable assumption** in one place (the fuel-burn effect, the DRS-range threshold, the corner-detection thresholds and so on), so that changing an assumption never means editing SQL. Each variable is explained in the chapter that uses it, with the reason for its default.
+The long `vars:` block is new in the second edition. It holds every **tunable assumption** in one place (the fuel-burn effect, the DRS-range threshold, the corner-detection thresholds and so on), so that changing an assumption never means editing SQL. Each variable is explained in the chapter that uses it, with the reason for its default. The fourth edition adds six: `min_field_cars_for_reference` and `field_reference_window_seconds` (how a stop's cost is measured against the cars still running, Chapter 6), `max_plausible_pit_lane_seconds` (a stop longer than this never enters a pit-loss median), `restart_laps_excluded` (how many laps after a neutralisation are kept out of the clean laps; `0` switches it off), `fresh_pace_extrapolation_tolerance_laps` (when a tyre's "fresh pace" counts as extrapolated) and a changed default for `enable_radio_transcripts`: the repository's copy now sets it to `true`, which is right only where the transcript files exist. On a clone with none, set it back to `false`, because a source glob that matches no file is a hard error in DuckDB.
 
 **Step 4: Test the connection**
 
@@ -2535,6 +2555,7 @@ renamed_and_casted AS (
         -- Speed trap readings (km/h): intermediate 1, intermediate 2, and the finish-line speed trap
         {{ f1_try_cast_fn() }}(i1_speed AS {{ f1_type('int') }}) AS speed_trap_i1,
         {{ f1_try_cast_fn() }}(i2_speed AS {{ f1_type('int') }}) AS speed_trap_i2,
+        -- st_speed is the speed at the speed trap (a point on a straight, per OpenF1's docs), NOT a finish-line reading: named like speed_trap_i1/i2
         {{ f1_try_cast_fn() }}(st_speed AS {{ f1_type('int') }}) AS speed_trap_st,
 
         segments_sector_1,
@@ -2606,7 +2627,14 @@ renamed_and_casted AS (
 
         CAST(lap_number AS {{ f1_type('int') }}) AS lap_number,
         CAST(date AS {{ f1_type('timestamp') }}) AS pit_timestamp,
-        {{ f1_try_cast_fn() }}(pit_duration AS {{ f1_type('double') }}) AS pit_duration
+        -- OpenF1 renamed pit_duration to lane_duration (same value: pit entry to exit) and will REMOVE pit_duration at the end of the 2026
+        -- season. COALESCE reads the new field and falls back to the old one for files written before the rename.
+        COALESCE(
+            {{ f1_try_cast_fn() }}(lane_duration AS {{ f1_type('double') }}),
+            {{ f1_try_cast_fn() }}(pit_duration AS {{ f1_type('double') }})
+        ) AS lane_duration,
+        -- stationary time in the box (new field, OpenF1 data from the 2024 US GP onwards; NULL before that and for the odd missing stop)
+        {{ f1_try_cast_fn() }}(stop_duration AS {{ f1_type('double') }}) AS stop_duration
     FROM raw_pit
     WHERE driver_number IS NOT NULL
 )
@@ -2834,15 +2862,15 @@ WHERE FALSE
 **Notes on specific models**
 
 * **`stg_car_data` and `stg_location`:** `date` is renamed to `telemetry_timestamp` or similar, to avoid the reserved-feeling word `date`. They are also the **only scoped views** (third edition): the last line, `WHERE {{ in_scope('session_key') }}`, keeps every row when no scope is set and keeps only the scoped sessions when `session_keys` is set. The macro is in Chapter 7. The rule that makes this safe: **a `table` model must never read a scoped view**, because a table rebuilt from a scoped view would silently lose every session outside the scope. `ci/check_scoped_views.py` (Chapter 11) enforces it.
-* **`stg_laps` (changed):** keeps `date_start`, the **lap start time**. The first edition dropped it, and that single omission meant weather, position, gaps and telemetry could not be aligned to a lap at all: it is the root cause of most of the new analytics in Chapter 6. It also keeps the three speed-trap readings.
+* **`stg_laps` (changed):** keeps `date_start`, the **lap start time**. The first edition dropped it, and that single omission meant weather, position, gaps and telemetry could not be aligned to a lap at all: it is the root cause of most of the new analytics in Chapter 6. It also keeps the three speed-trap readings. The third is named `speed_trap_st` (it was `speed_trap_finish`): OpenF1's `st_speed` is the speed at the speed trap, a point on a straight, not a reading at the finish line.
 * **`stg_intervals` (changed):** values stay **text** (`interval_raw`, `gap_to_leader_raw`) because the API mixes numbers and strings such as `+1 LAP`, and it now keeps the sample **timestamp**. The `interval` column is quoted through `adapter.quote`, because `interval` is a reserved word in BigQuery.
-* **`stg_pit` and `stg_overtakes` (changed):** both keep their event timestamps, which the undercut and overtake analysis in Chapter 6 joins on.
+* **`stg_pit` and `stg_overtakes` (changed):** both keep their event timestamps, which the undercut and overtake analysis in Chapter 6 joins on. `stg_pit` now reads `lane_duration` (pit entry to exit) and falls back to the old `pit_duration` with `COALESCE`, because OpenF1 renamed the field and will remove `pit_duration` at the end of the 2026 season; in the 2026 rows the two values are equal. It also keeps `stop_duration`, the time the car stood in the box (available from the 2024 US Grand Prix, `NULL` before that).
 * **`stg_sessions` (changed):** OpenF1 reports a Sprint with `session_type = 'Race'` and only `session_name = 'Sprint'`. The model rewrites those rows to `session_type = 'Sprint'`, because everything downstream (the points scale, grid mapping, race-only models) expects it. Without this, sprints were scored on the Race points scale.
 * **`stg_laps` (changed):** keeps one row per `(session_key, driver_number, lap_number)` (the earliest `date_start`) and drops any lap whose start is not later than the previous lap's, so duplicated or out-of-order source rows cannot reach the models or break the lap-order test (Chapter 6).
 * **`stg_stints` (changed):** drops stints that end before they start or have a negative tyre age.
 * **`stg_race_control`:** `TRY_CAST` turns un-castable values into `NULL` instead of crashing, which matters when an empty Parquet file makes DuckDB guess the wrong type. It now also keeps `scope`, `sector` and `driver_number`.
 * **`stg_session_result` (changed):** `duration` can be a single number (a race) or a JSON array of qualifying times. It is split into `race_time_seconds` and `q1_seconds`, `q2_seconds`, `q3_seconds`, and `gap_to_leader` into a number or the lapped text.
-* **`stg_radio_transcripts` (new):** the staging model for optional radio transcripts. While `enable_radio_transcripts` is `false` (the default) it returns an **empty, correctly typed table**, because pointing a source at a glob with no files is a hard error in DuckDB. That keeps the project building before any transcript file exists.
+* **`stg_radio_transcripts` (new):** the staging model for optional radio transcripts. While `enable_radio_transcripts` is `false` (the model's own default) it returns an **empty, correctly typed table**, because pointing a source at a glob with no files is a hard error in DuckDB. That keeps the project building before any transcript file exists.
 * **Why `{{ f1_type('int') }}` and `{{ f1_try_cast_fn() }}` appear instead of `INTEGER` and `TRY_CAST`:** they are portable macros (Chapter 10) that produce the right type name and cast function for DuckDB or BigQuery. On DuckDB `'int'` means `INTEGER` (and `INT64` on BigQuery).
 
 #### **Task 5: Build and Verify the Layer**
@@ -2904,7 +2932,7 @@ SELECT * FROM stg_drivers LIMIT 5;
 
 ### **Chapter Overview**
 
-Staging gave you clean tables. The **marts** turn them into answers: *Who gained the most places? How old were the tyres on each lap? Which pit stops were slowest? Did the undercut work? How likely is a safety car in the next ten laps?* In this chapter you will build the **analytical spine** (`int_lap_context`), then **4 dimensions and about 20 fact tables** on top of it, test them, and generate lineage documentation. The second edition adds the pit-strategy models, the safety-car risk model, a **Monte Carlo strategy simulator** and the radio-message model. The telemetry marts get their own chapter (Chapter 7). **[VERIFIED]** for the original models; **[VERIFIED ON SYNTHETIC DATA]** for everything added in the second edition.
+Staging gave you clean tables. The **marts** turn them into answers: *Who gained the most places? How old were the tyres on each lap? Which pit stops were slowest? Did the undercut work? How likely is a safety car in the next ten laps?* In this chapter you will build the **analytical spine** (`int_lap_context`), then **4 dimensions and about 26 further tables** on top of it, test them, and generate lineage documentation. The second edition adds the pit-strategy models, the safety-car risk model, a **Monte Carlo strategy simulator** and the radio-message model. The telemetry marts get their own chapter (Chapter 7). **[VERIFIED]** for the original models; **[VERIFIED ON SYNTHETIC DATA]** for everything added in the second edition.
 
 **Concepts introduced in this chapter**
 
@@ -2932,9 +2960,9 @@ Marts are designed around questions, not around source tables. This project grou
 |---|---|---|
 | **Core dimensions** | Who and what? | `dim_drivers`, `dim_driver_session`, `dim_sessions`, `dim_circuits` |
 | **Pace and tyres** | How fast, on which rubber? | `fct_lap_performance`, `fct_fastest_laps`, `fct_stints`, `fct_tire_strategy`, `fct_compound_pace_model` |
-| **Race dynamics** | Who passed whom, who stopped, who got ahead? | `fct_overtakes`, `fct_driver_positions`, `fct_pit_stops`, `fct_pit_loss_by_circuit`, `fct_undercut_overcut`, `fct_race_intervals`, `fct_lap_gaps`, `fct_race_trace` |
+| **Race dynamics** | Who passed whom, who stopped, who got ahead? | `fct_overtakes`, `fct_driver_positions`, `fct_pit_stops`, `fct_pit_loss_by_circuit`, `fct_pit_loss_asof`, `fct_undercut_overcut`, `fct_race_intervals`, `fct_lap_gaps`, `fct_race_trace` |
 | **Results and standings** | Who won, who leads? | `fct_race_results`, `fct_points_progression`, `fct_championship_standings`, `fct_constructor_standings` |
-| **Context and risk** | What was happening, what might? | `fct_weather_impact`, `fct_lap_incidents`, `fct_penalties`, `fct_safety_car_events`, `fct_safety_car_hazard`, `fct_team_radio`, `fct_radio_messages` |
+| **Context and risk** | What was happening, what might? | `fct_weather_impact`, `fct_lap_incidents`, `fct_penalties`, `fct_safety_car_events`, `fct_safety_car_hazard`, `fct_safety_car_hazard_asof`, `fct_team_radio`, `fct_radio_messages` |
 
 The telemetry marts (`fct_telemetry`, its lap summary, the distance trace, the delta trace and the derived-corner models) are large enough to get their own chapter (Chapter 7).
 
@@ -2942,7 +2970,7 @@ The telemetry marts (`fct_telemetry`, its lap summary, the distance trace, the d
 
 The first edition built each fact table straight from staging. That worked, but every model had to rediscover the same facts (which stint is this lap in? was it a safety-car lap? what was the weather?), and some of them guessed differently. The second edition computes those facts **once**, in `models/intermediate/`, and lets every mart read the result.
 
-**Step 1: Rebuild the safety-car and red-flag periods.** Race control publishes *messages*, not periods. `int_track_status_periods` turns "SAFETY CAR DEPLOYED" and "SAFETY CAR IN THIS LAP" into a start and an end: A period ends at the earliest of its own closing message, the start of a **more severe** period (VSC, then SC, then RED: on real data a VSC was upgraded to a Safety Car and no "VSC ending" message ever came), or, when neither exists, a cap (`max_unclosed_vsc_seconds` 600 and `max_unclosed_sc_seconds` 1200); `is_unclosed` marks the capped ones.
+**Step 1: Rebuild the safety-car and red-flag periods.** Race control publishes *messages*, not periods. `int_track_status_periods` turns "SAFETY CAR DEPLOYED" and "SAFETY CAR IN THIS LAP" into a start and an end: A period ends at the earliest of its own closing message, the start of a **more severe** period (VSC, then SC, then RED: on real data a VSC was upgraded to a Safety Car and no "VSC ending" message ever came), or, when neither exists, a cap (`max_unclosed_vsc_seconds` 600 and `max_unclosed_sc_seconds` 1200); `is_unclosed` marks the capped ones. Three wording problems found on real data are handled here. The 2026 feed says `VSC DEPLOYED` and `VSC ENDING`, not `VIRTUAL SAFETY CAR ...` (Montreal 2026 had three VSCs that produced no period at all, so every car looked to be on a green-flag lap while the field ran about 27 s slower), so both wordings are matched. The 2026 feed also sends `RED FLAG - RACE SUSPENDED` with no flag value (2023 to 2025 set `flag = RED`), so the message is matched too. And a red flag now ends at the next restart (`SESSION STARTED`) when that restart comes before the next red flag begins, because a `TRACK CLEAR` arrives a couple of minutes *into* the suspension (a 13:05 red flag that resumed at 13:33 was closed at 13:08); otherwise it ends at the next green or clear track flag, as before.
 
 ```sql
 {#
@@ -2952,6 +2980,8 @@ The first edition built each fact table straight from staging. That worked, but 
   next event of the same stream (or at the session end if no closing message exists).
     SC  : starts 'SAFETY CAR DEPLOYED',          ends 'SAFETY CAR IN THIS LAP'
     VSC : starts 'VIRTUAL SAFETY CAR DEPLOYED',  ends 'VIRTUAL SAFETY CAR ENDING'
+          (the 2026 feed words it 'VSC DEPLOYED' / 'VSC ENDING': Montreal 2026 had three VSCs that produced no period at all under the long wording,
+           so every car looked to be on a green-flag lap while the field ran 27 s slower; both wordings are matched)
     RED : starts on a track-wide RED flag,       ends on the next track-wide GREEN/CLEAR flag
   SUPERSEDING: a VSC that is upgraded to a Safety Car (or a red flag), or an SC followed by a red flag, ends when the MORE SEVERE period starts. Real
   data (2024 Shanghai): 'VIRTUAL SAFETY CAR DEPLOYED', then 'SAFETY CAR DEPLOYED' 4 minutes later and no 'VIRTUAL SAFETY CAR ENDING' at all.
@@ -2967,26 +2997,42 @@ classified AS (
         session_key,
         race_control_timestamp AS ts,
         CASE
-            WHEN upper(message) LIKE 'VIRTUAL SAFETY CAR%' THEN 'VSC'
+            WHEN upper(message) LIKE 'VIRTUAL SAFETY CAR%' OR upper(message) LIKE 'VSC %' THEN 'VSC'
             WHEN upper(message) LIKE 'SAFETY CAR%' THEN 'SC'
-            WHEN upper(flag) = 'RED' AND coalesce(upper(scope), 'TRACK') = 'TRACK' THEN 'RED'
+            -- 2026 feed: 'RED FLAG - RACE SUSPENDED' arrives with NO flag value (2023-2025: flag = 'RED'), so the message is matched too
+            WHEN (upper(flag) = 'RED' OR upper(message) LIKE 'RED FLAG%') AND coalesce(upper(scope), 'TRACK') = 'TRACK' THEN 'RED'
+            -- the restart after a red flag: 'SESSION STARTED' (category SessionStatus). A 'TRACK CLEAR' arrives a couple of minutes INTO the suspension (2026: 13:08 for a 13:05
+            -- red flag that resumed at 13:33), so a green/clear track flag alone closes the period 25 minutes too early
+            WHEN upper(message) = 'SESSION STARTED' THEN 'RED'
             WHEN upper(flag) IN ('GREEN', 'CLEAR') AND coalesce(upper(scope), 'TRACK') = 'TRACK' THEN 'RED'
         END AS track_status,
+        (upper(message) = 'SESSION STARTED') AS is_resume,
         CASE
             WHEN upper(message) LIKE '%DEPLOYED%' THEN TRUE
-            WHEN upper(flag) = 'RED' THEN TRUE
+            WHEN upper(flag) = 'RED' OR upper(message) LIKE 'RED FLAG%' THEN TRUE
             ELSE FALSE
         END AS is_start
     FROM rc
     WHERE race_control_timestamp IS NOT NULL
 ),
 
+streams_raw AS (
+    SELECT
+        *,
+        MIN(CASE WHEN is_resume THEN ts END) OVER (PARTITION BY session_key, track_status ORDER BY ts ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING) AS next_resume_ts,
+        MIN(CASE WHEN is_start THEN ts END) OVER (PARTITION BY session_key, track_status ORDER BY ts ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING) AS next_start_ts,
+        LEAD(ts) OVER (PARTITION BY session_key, track_status ORDER BY ts) AS next_event_ts
+    FROM classified
+    WHERE track_status IS NOT NULL
+),
+
 streams AS (
     SELECT
         *,
-        LEAD(ts) OVER (PARTITION BY session_key, track_status ORDER BY ts) AS next_ts
-    FROM classified
-    WHERE track_status IS NOT NULL
+        -- a red flag ends at the next restart ('SESSION STARTED') when that restart comes BEFORE the next red flag begins; otherwise at the next green/clear track flag as before.
+        -- (A restart that belongs to a later stoppage must not stretch an earlier, already cleared one over the gap between them.) SC and VSC have no restart event.
+        CASE WHEN next_resume_ts IS NOT NULL AND (next_start_ts IS NULL OR next_resume_ts < next_start_ts) THEN next_resume_ts ELSE next_event_ts END AS next_ts
+    FROM streams_raw
 ),
 
 starts AS (
@@ -3099,7 +3145,7 @@ pit_laps AS (
         CAST(driver_number AS INTEGER) AS driver_number,
         CAST(lap_number AS INTEGER) AS lap_number,
         MIN(pit_timestamp) AS pit_timestamp,
-        MAX(pit_duration) AS pit_lane_time_seconds
+        MAX(lane_duration) AS pit_lane_time_seconds
     FROM {{ ref('stg_pit') }}
     GROUP BY 1, 2, 3
 ),
@@ -3113,7 +3159,7 @@ with_stint_and_pit AS (
         st.stint_number,
         st.tyre_compound,
         st.tyre_age_at_start + (l.lap_number - st.lap_start) AS tyre_age_this_lap,
-        (p.lap_number IS NOT NULL) AS is_in_lap,
+        (p.lap_number IS NOT NULL) AS has_pit_record,
         p.pit_lane_time_seconds,
         p.pit_timestamp
     FROM calculated_laps l
@@ -3133,10 +3179,18 @@ with_stint_and_pit AS (
     ) = 1
 ),
 
+-- Out-laps come from the API flag (is_pit_out_lap). In a race the pit table's lap is the IN-lap, so "the lap after a pit record" was also the out-lap. In
+-- practice and qualifying OpenF1 attaches the pit record to the OUT-lap (the garage lap), so that rule flagged every PUSH lap as an out-lap and the
+-- driver's median "clean" lap became a 112 to 131 s cool-down lap. The pit-table rule is therefore only a fallback for drivers with no API flag at all.
+-- In-laps: a pit record on a lap that is not itself an API out-lap, or the lap before an API out-lap.
 with_out_lap AS (
     SELECT
         *,
-        (is_pit_out_lap OR COALESCE(LAG(is_in_lap) OVER (PARTITION BY session_key, driver_number ORDER BY lap_number), FALSE)) AS is_out_lap
+        (COALESCE(is_pit_out_lap, FALSE)
+         OR (MAX(CASE WHEN is_pit_out_lap THEN 1 ELSE 0 END) OVER (PARTITION BY session_key, driver_number) = 0
+             AND COALESCE(LAG(has_pit_record) OVER (PARTITION BY session_key, driver_number ORDER BY lap_number), FALSE))) AS is_out_lap,
+        ((has_pit_record AND NOT COALESCE(is_pit_out_lap, FALSE))
+         OR COALESCE(LEAD(is_pit_out_lap) OVER (PARTITION BY session_key, driver_number ORDER BY lap_number), FALSE)) AS is_in_lap
     FROM with_stint_and_pit
 ),
 
@@ -3272,15 +3326,35 @@ enriched AS (
         ON l.session_key = g.session_key AND l.driver_number = g.driver_number AND l.lap_number = g.lap_number
 ),
 
+{# RESTART LAPS. The laps right after a neutralisation ends are not representative either: the field is bunched, tyres and brakes are cold and
+   the drivers are warming them up (real data, Shanghai 2026: three slow laps after a restart turned a flat stint into a -0.07 s/lap 'improvement'
+   under a least-squares fit). The period is labelled SC up to the lap in which 'in this lap' is issued, so the laps that follow are labelled GREEN.
+   A lap is a restart lap when it is not neutralised itself but one of this driver's previous `restart_laps_excluded` laps was. It keeps its
+   track_status (GREEN), it is only kept out of the clean/representative laps. Set the variable to 0 to switch it off. The frame counts this
+   driver's lap ROWS, which equals laps because every lap of a driver has a row. #}
+{% set restart_k = var('restart_laps_excluded', 2) | int %}
+with_restart AS (
+    SELECT
+        *,
+        {% if restart_k > 0 -%}
+        (neutralisation_status IS NULL
+         AND COALESCE(MAX(CASE WHEN neutralisation_status IS NOT NULL THEN 1 ELSE 0 END)
+                      OVER (PARTITION BY session_key, driver_number ORDER BY lap_number ROWS BETWEEN {{ restart_k }} PRECEDING AND 1 PRECEDING), 0) = 1)
+        {%- else -%}
+        FALSE
+        {%- endif %} AS is_restart_lap
+    FROM enriched
+),
+
 flagged AS (
     SELECT
         *,
         COALESCE(neutralisation_status, CASE WHEN has_yellow_flag THEN 'YELLOW' END, 'GREEN') AS track_status,
         (lap_number = 1) AS is_first_lap,
         (lap_duration IS NOT NULL AND lap_duration > 0
-            AND NOT is_in_lap AND NOT is_out_lap AND lap_number > 1
+            AND NOT is_in_lap AND NOT is_out_lap AND lap_number > 1 AND NOT is_restart_lap
             AND neutralisation_status IS NULL AND NOT has_yellow_flag) AS is_clean_candidate
-    FROM enriched
+    FROM with_restart
 ),
 
 with_medians AS (
@@ -3299,7 +3373,7 @@ SELECT
     duration_sector_1, duration_sector_2, duration_sector_3,
     speed_trap_i1, speed_trap_i2, speed_trap_st,
     stint_number, tyre_compound, tyre_age_this_lap,
-    is_first_lap, is_in_lap, is_out_lap, pit_lane_time_seconds,
+    is_first_lap, is_in_lap, is_out_lap, is_restart_lap, pit_lane_time_seconds,
     track_status, neutralisation_status, has_yellow_flag,
     (track_status = 'GREEN') AS is_green_flag_lap,
     weather_timestamp, air_temperature, track_temperature, humidity, wind_speed,
@@ -3327,13 +3401,13 @@ FROM with_medians
 
 1. **`laps`, `calculated_laps`:** cast the keys and add `lap_end_ts` (the next lap's start, or start plus duration for the last lap) so each lap has a time window.
 2. **`sessions`, `stints`, `pit_laps`, `with_stint_and_pit`:** match each lap to the stint it belongs to, **keeping exactly one** (`QUALIFY ROW_NUMBER() ... ORDER BY stint_number DESC = 1`: a lap shared by two stints goes to the later one). This is where the overlapping-stint bug was fixed; see the first pitfall at the end of the chapter.
-3. **`with_out_lap`:** `is_in_lap` (a stop was logged on this lap) and `is_out_lap` (the lap after, or flagged by the API).
+3. **`with_out_lap`:** `is_out_lap` comes from the API's own flag. The pit table's "the lap after a stop" rule is only a fallback for drivers with no API flag at all, because in practice and qualifying OpenF1 attaches the pit record to the *out*-lap (the garage lap): the old rule flagged every push lap as an out-lap and the driver's median "clean" lap became a 112 to 131 s cool-down lap. `is_in_lap` is a pit record on a lap that is not itself an API out-lap, or the lap before an API out-lap.
 4. **`track_status_periods`, `lap_track_status`, `race_control`, `lap_yellow`:** the worst safety-car/VSC/red period that overlaps the lap, and whether a sector yellow was shown inside it.
 5. **`spine`, the `stg_*_clean` CTEs, `weather_at_start`, `position_at_start`, `position_at_end`, `gaps_at_end`, `enriched`:** four **ASOF** lookups, each on a *narrow spine* of just the key columns and the one timestamp, then joined back. Narrow spines keep the joins cheap and, as Chapter 10 shows, make the same SQL work on BigQuery.
-6. **`flagged`, `with_medians`:** `is_clean_candidate` (a timed lap that is not first/in/out/yellow/SC/VSC/red), each driver's **median clean lap**, and `is_representative_lap` (a clean lap within `representative_lap_threshold` of that median).
+6. **`with_restart`, `flagged`, `with_medians`:** `with_restart` marks **restart laps**: a lap that is not neutralised itself but follows one of this driver's neutralised laps within `restart_laps_excluded` laps (default 2). It keeps its `GREEN` status; it is only kept out of the clean laps, because the field is bunched and the tyres and brakes are cold (on real data three slow laps after a restart turned a flat stint into a "-0.07 s/lap improvement"). `is_clean_candidate` (a timed lap that is not first/in/out/restart/yellow/SC/VSC/red), each driver's **median clean lap**, and `is_representative_lap` (a clean lap within `representative_lap_threshold` of that median).
 7. **The final `SELECT`:** adds `fuel_corrected_lap_time_seconds` (lap time minus `fuel_effect_seconds_per_lap` times the laps of fuel still on board; Race and Sprint only), `delta_to_driver_median_seconds` and `cumulative_race_time_seconds`. The cumulative time is built from lap **end** timestamps, relative to the first car to finish lap 1, because a running sum of durations skipped any lap with no duration and left that driver about 100 s "ahead" for the whole race; it is `NULL` for a retiring car's unfinished last lap.
 
-> **Two assumptions to know about.** The fuel effect (0.035 seconds per lap) is a commonly quoted order of magnitude, not a measured value: calibrate it per circuit before drawing conclusions. And a Safety Car period ends when "SAFETY CAR IN THIS LAP" is issued, so the lap containing that message is still labelled SC; restart-lap effects are not modelled.
+> **Two assumptions to know about.** The fuel effect (0.035 seconds per lap) is a commonly quoted order of magnitude, not a measured value: calibrate it per circuit before drawing conclusions. And a Safety Car period ends when "SAFETY CAR IN THIS LAP" is issued, so the lap containing that message is still labelled SC; restart laps are handled by `is_restart_lap` (step 6), but the field-wide slowdown on the laps *inside* a neutralisation is not removed from a stop's own-pace cost; `fct_pit_stops` measures that separately (`time_lost_vs_field_seconds`).
 
 #### **Task 2: Create the Models**
 
@@ -3463,11 +3537,11 @@ GROUP BY circuit_key
 
 **`models/marts/analytics/fct_lap_performance.sql`**
 
-Lap-level pace, now read from the spine. Filter `is_representative_lap` for pace comparisons; use `fuel_corrected_lap_time_seconds` to compare laps at different fuel loads.
+Lap-level pace, now read from the spine. Filter `is_representative_lap` for pace comparisons (it now also excludes restart laps, and the table carries `is_restart_lap`); use `fuel_corrected_lap_time_seconds` to compare laps at different fuel loads.
 
 ```sql
 {# Lap-level pace table. Use is_representative_lap = TRUE for pace comparisons (excludes first/in/out laps,
-   yellow/SC/VSC/red laps and slow outliers). fuel_corrected_* is an ASSUMPTION-driven normalisation
+   the restart laps after a neutralisation, yellow/SC/VSC/red laps and slow outliers). fuel_corrected_* is an ASSUMPTION-driven normalisation
    (see var fuel_effect_seconds_per_lap). #}
 SELECT
     session_key, meeting_key, driver_number, lap_number,
@@ -3476,7 +3550,7 @@ SELECT
     duration_sector_1, duration_sector_2, duration_sector_3,
     speed_trap_i1, speed_trap_i2, speed_trap_st,
     stint_number, tyre_compound, tyre_age_this_lap,
-    is_first_lap, is_in_lap, is_out_lap,
+    is_first_lap, is_in_lap, is_out_lap, is_restart_lap,
     track_status, is_green_flag_lap, is_representative_lap,
     fuel_corrected_lap_time_seconds,
     delta_to_driver_median_seconds,
@@ -3579,12 +3653,20 @@ GROUP BY session_key, meeting_key, driver_number
 
 **`models/marts/analytics/fct_pit_stops.sql`**
 
-One row per pit stop: tyre before and after, **time lost**, positions gained, whether it happened under neutralisation, and a slow-stop flag. Only **Race and Sprint** stops are kept: in practice and qualifying OpenF1 reports every garage visit as a pit stop, which would swamp the circuit pit-loss medians.
+One row per pit stop: tyre before and after, **time lost**, positions gained, whether it happened under neutralisation, and a slow-stop flag. Only **Race and Sprint** stops are kept: in practice and qualifying OpenF1 reports every garage visit as a pit stop, which would swamp the circuit pit-loss medians. The fourth edition changes four things. `pit_lane_time_seconds` reads `lane_duration`, and the new `stationary_time_seconds` is OpenF1's `stop_duration`. A stop is **neutralised** when its in-lap *or* its out-lap runs under SC, VSC or red (a lap-9 stop whose out-lap was the first safety-car lap used to count as green). `is_red_flag_stop` marks a car that sat in the pit lane during a red flag (lane times of 1,200 to 2,500 s), also when the pit entry falls inside a RED period, and `is_implausible_pit_time` marks any stop longer than `max_plausible_pit_lane_seconds`; both are kept in the table and never enter a median. Finally, `time_lost_seconds` compares the stop with the driver's *own* clean pace, which is wrong under a safety car, where every car is 25 to 30 s slower on those laps (it said 47 to 79 s for a stop that cost 5 to 15 s). `time_lost_vs_field_seconds` compares the stop with the median lap of the *other* cars whose laps started within `field_reference_window_seconds` of the stopper's in-lap and of its out-lap, and needs at least `min_field_cars_for_reference` of them for each; it is `NULL` on lap 1. Matching on lap *number* was tried and rejected: it compared a lapped car with a lap from another moment.
 
 ```sql
-{# One row per pit stop. pit_lane_time_seconds is what OpenF1 reports (pit entry to exit), NOT stationary time.
+{# One row per pit stop. pit_lane_time_seconds is what OpenF1 reports as lane_duration (pit entry to exit), NOT stationary time.
+   stationary_time_seconds is OpenF1's stop_duration: the time the car stood in the box. It exists from the 2024 US GP onwards and is NULL
+   before that (and for the odd stop the source did not time), so it is context for slow stops, not a column to filter on.
    time_lost_seconds = (in-lap + out-lap) - 2 x the driver's median clean lap: it is only meaningful under green
-   flags, and is_under_neutralisation flags stops made under SC/VSC/red where the real cost is much lower.
+   flags (and not on lap 1), and is_under_neutralisation flags stops whose in-lap or out-lap ran under SC/VSC/red,
+   where the real cost is much lower.
+   time_lost_vs_field_seconds is the cost of the stop measured against the cars that did NOT stop at the same time (their median lap time over the laps that STARTED within
+   var field_reference_window_seconds of the stopper's in-lap start, and of its out-lap start; matching on lap NUMBER compared a lapped car's lap with a lap from another moment, e.g.
+   a green lap against a VSC lap): (in-lap + out-lap) - field median(in-lap number) - field median(out-lap number). Under a safety car or VSC every car is slow on those laps, so time_lost_seconds
+   (against the stopper's own clean pace) says 60-80 s where the stop really cost 5-15 s; the field-relative figure is the one that is comparable with a green-flag stop. It needs at
+   least var min_field_cars_for_reference reference laps for each of the two, otherwise it is NULL.
    position change across the stop includes any on-track passes made on the out-lap.
    ONLY Race and Sprint sessions are kept: in practice and qualifying OpenF1 reports every garage visit as a pit stop
    (real data: median pit-lane time 340 s in practice vs 23.5 s in races), which would swamp circuit pit-loss medians. #}
@@ -3592,33 +3674,88 @@ WITH pits AS (
     SELECT p.*
     FROM {{ ref('stg_pit') }} p
     JOIN {{ ref('stg_sessions') }} s ON p.session_key = s.session_key
-    WHERE p.pit_duration IS NOT NULL AND s.session_type IN ('Race', 'Sprint')
+    WHERE p.lane_duration IS NOT NULL AND s.session_type IN ('Race', 'Sprint')
 ),
 ctx AS (
     SELECT * FROM {{ ref('int_lap_context') }}
 ),
+ref_laps AS (
+    -- the laps of OTHER cars that were neither in-lap, out-lap nor lap 1, with the time they started
+    SELECT session_key, driver_number, lap_start_ts, lap_time_seconds
+    FROM ctx
+    WHERE lap_time_seconds IS NOT NULL AND lap_start_ts IS NOT NULL AND NOT is_in_lap AND NOT is_out_lap AND NOT is_first_lap
+),
+ref_pairs AS (
+    SELECT p.session_key, p.driver_number, p.pit_timestamp, 'in' AS kind, r.lap_time_seconds
+    FROM pits p
+    JOIN ctx i ON p.session_key = i.session_key AND p.driver_number = i.driver_number AND p.lap_number = i.lap_number
+    JOIN ref_laps r ON r.session_key = p.session_key AND r.driver_number <> p.driver_number
+     AND ABS({{ f1_epoch_ms('r.lap_start_ts') }} - {{ f1_epoch_ms('i.lap_start_ts') }}) <= 1000 * {{ var('field_reference_window_seconds', 45) }}
+    UNION ALL
+    SELECT p.session_key, p.driver_number, p.pit_timestamp, 'out' AS kind, r.lap_time_seconds
+    FROM pits p
+    JOIN ctx o ON p.session_key = o.session_key AND p.driver_number = o.driver_number AND p.lap_number + 1 = o.lap_number
+    JOIN ref_laps r ON r.session_key = p.session_key AND r.driver_number <> p.driver_number
+     AND ABS({{ f1_epoch_ms('r.lap_start_ts') }} - {{ f1_epoch_ms('o.lap_start_ts') }}) <= 1000 * {{ var('field_reference_window_seconds', 45) }}
+),
+field_refs AS (
+    SELECT DISTINCT session_key, driver_number, pit_timestamp, kind,
+        {{ f1_median_over('lap_time_seconds', 'session_key, driver_number, pit_timestamp, kind') }} AS field_median_lap_seconds,
+        COUNT(*) OVER (PARTITION BY session_key, driver_number, pit_timestamp, kind) AS field_laps
+    FROM ref_pairs
+),
+red_periods AS (
+    SELECT session_key, period_start, period_end FROM {{ ref('int_track_status_periods') }} WHERE track_status = 'RED'
+),
+-- a stop whose pit entry falls inside a red-flag period (60 s of slack before it starts: cars come in as the flag is shown). Lap-level status cannot tag these on lap 1-2
+-- (a lap 1 often has no start time, so it never overlaps a period): Monaco and Suzuka 2024 were red-flagged on lap 1-2.
+red_stop_keys AS (
+    SELECT DISTINCT p.session_key, p.driver_number, p.pit_timestamp
+    FROM pits p
+    JOIN red_periods r ON r.session_key = p.session_key
+     AND {{ f1_epoch_ms('p.pit_timestamp') }} >= {{ f1_epoch_ms('r.period_start') }} - 60000
+     AND {{ f1_epoch_ms('p.pit_timestamp') }} <= {{ f1_epoch_ms('r.period_end') }}
+),
 stops AS (
     SELECT
         p.session_key, p.meeting_key, p.driver_number, p.lap_number, p.pit_timestamp,
-        p.pit_duration AS pit_lane_time_seconds,
+        p.lane_duration AS pit_lane_time_seconds,
+        p.stop_duration AS stationary_time_seconds,
         ROW_NUMBER() OVER (PARTITION BY p.session_key, p.driver_number ORDER BY p.lap_number, p.pit_timestamp) AS stop_number,
         i.tyre_compound AS compound_before, i.tyre_age_this_lap AS tyre_age_before,
         o.tyre_compound AS compound_after,
         i.position_start AS position_before_stop,
         o.position_end AS position_after_stop,
         i.track_status AS in_lap_track_status,
+        o.track_status AS out_lap_track_status,
         i.lap_time_seconds AS in_lap_time_seconds,
         o.lap_time_seconds AS out_lap_time_seconds,
-        i.driver_median_clean_lap_seconds AS reference_lap_seconds
+        i.driver_median_clean_lap_seconds AS reference_lap_seconds,
+        CASE WHEN fi.field_laps >= {{ var('min_field_cars_for_reference', 3) }} THEN fi.field_median_lap_seconds END AS field_in_lap_median_seconds,
+        CASE WHEN fo.field_laps >= {{ var('min_field_cars_for_reference', 3) }} THEN fo.field_median_lap_seconds END AS field_out_lap_median_seconds,
+        (k.pit_timestamp IS NOT NULL) AS entered_during_red_period
     FROM pits p
+    LEFT JOIN field_refs fi ON p.session_key = fi.session_key AND p.driver_number = fi.driver_number AND p.pit_timestamp = fi.pit_timestamp AND fi.kind = 'in'
+    LEFT JOIN field_refs fo ON p.session_key = fo.session_key AND p.driver_number = fo.driver_number AND p.pit_timestamp = fo.pit_timestamp AND fo.kind = 'out'
+    LEFT JOIN red_stop_keys k ON p.session_key = k.session_key AND p.driver_number = k.driver_number AND p.pit_timestamp = k.pit_timestamp
     LEFT JOIN ctx i ON p.session_key = i.session_key AND p.driver_number = i.driver_number AND p.lap_number = i.lap_number
     LEFT JOIN ctx o ON p.session_key = o.session_key AND p.driver_number = o.driver_number AND p.lap_number + 1 = o.lap_number
 )
 SELECT
     *,
-    in_lap_time_seconds + out_lap_time_seconds - 2 * reference_lap_seconds AS time_lost_seconds,
+    -- lap 1 is not comparable with a clean median lap (standing start), so a lap-1 stop has no time lost
+    CASE WHEN lap_number = 1 THEN NULL ELSE in_lap_time_seconds + out_lap_time_seconds - 2 * reference_lap_seconds END AS time_lost_seconds,
+    -- the stop's cost against the cars that stayed out on the same laps (see the header); NULL on lap 1 and where fewer than var min_field_cars_for_reference cars did
+    CASE WHEN lap_number = 1 THEN NULL
+         ELSE in_lap_time_seconds + out_lap_time_seconds - field_in_lap_median_seconds - field_out_lap_median_seconds END AS time_lost_vs_field_seconds,
     position_before_stop - position_after_stop AS net_positions_gained,
-    COALESCE(in_lap_track_status IN ('SC', 'VSC', 'RED'), FALSE) AS is_under_neutralisation,
+    -- a stop is neutralised when its in-lap OR its out-lap runs under SC/VSC/red: a lap-9 stop whose out-lap is the first safety-car lap is not a green stop
+    (COALESCE(in_lap_track_status IN ('SC', 'VSC', 'RED'), FALSE) OR COALESCE(out_lap_track_status IN ('SC', 'VSC', 'RED'), FALSE)) AS is_under_neutralisation,
+    -- a red-flag stop: the car sat in the pit lane while the race was suspended (pit-lane times of 1,200-2,500 s), so neither time_lost nor the lane time is a cost of stopping
+    (COALESCE(in_lap_track_status = 'RED', FALSE) OR COALESCE(out_lap_track_status = 'RED', FALSE) OR entered_during_red_period) AS is_red_flag_stop,
+    -- longer than var max_plausible_pit_lane_seconds: a red flag (also one the race control messages did not announce in a form we recognise), a car parked or retired in the
+    -- pit lane, or bad data. Such a stop is kept in the table but never enters a median (fct_pit_loss_by_circuit, fct_pit_loss_asof).
+    pit_lane_time_seconds > {{ var('max_plausible_pit_lane_seconds', 180) }} AS is_implausible_pit_time,
     {{ f1_median_over('pit_lane_time_seconds', 'session_key') }} AS session_median_pit_lane_time_seconds,
     pit_lane_time_seconds > {{ f1_median_over('pit_lane_time_seconds', 'session_key') }} + {{ var('slow_stop_margin_seconds') }} AS is_slow_stop,
     RANK() OVER (PARTITION BY session_key ORDER BY pit_lane_time_seconds) AS pit_lane_rank
@@ -3916,13 +4053,18 @@ WHERE NOT p.is_served_notice
 
 **`models/marts/analytics/fct_race_results.sql`**
 
-Classification, status, qualifying split times and **championship points** from the **season-aware** `f1_points_system` seed (`season, session_type, position, points`: Race scales 2018 to 2027, Sprint 3-2-1 in 2021 and 8-1 from 2022 on; a season missing from the seed fails `assert_every_season_has_points_scale` instead of scoring 0). OpenF1 keys starting-grid rows to the session that **set** the grid (Qualifying for a Race, Sprint Qualifying or Shootout for a Sprint), so the grid is matched directly or through that session, and `grid_source` says which.
+Classification, status, qualifying split times and **championship points** from the **season-aware** `f1_points_system` seed (`season, session_type, position, points`: Race scales 2018 to 2027, Sprint 3-2-1 in 2021 and 8-1 from 2022 on; a season missing from the seed fails `assert_every_season_has_points_scale` instead of scoring 0). OpenF1 keys starting-grid rows to the session that **set** the grid (Qualifying for a Race, Sprint Qualifying or Shootout for a Sprint), so the grid is matched directly or through that session, and `grid_source` says which. When OpenF1 has **no** starting-grid rows for a session at all (the 2025 Brazilian Sprint), the grid falls back to the classification of the session that set it (`grid_source = 'qualifying_classification'`). That is an approximation, because grid penalties are not applied, and it is never mixed with the feed inside one session (`assert_grid_sources_are_not_mixed`).
 
 ```sql
 {# Classification + championship points. Points follow the SEASON-AWARE seed f1_points_system (season, session_type, position),
    so a Sprint in 2021 scores 3-2-1 and a Sprint in 2023 scores 8-1. Seasons missing from the seed score 0 and are caught by
    tests/assert_every_season_has_points_scale.sql. The fastest-lap bonus applies to Race sessions up to
-   var fastest_lap_bonus_last_year for drivers finishing in the top 10. DSQ/DNS score 0. #}
+   var fastest_lap_bonus_last_year for drivers finishing in the top 10. DSQ/DNS score 0.
+
+   Grid: from starting_grid (grid_source 'starting_grid'), else from the starting_grid rows of the session that set the grid ('starting_grid_via_qualifying').
+   When OpenF1 has NO starting_grid for a session at all (the 2025 Brazilian Sprint: its Sprint Qualifying returns "No results found"), the grid falls back to the
+   classification of the session that set it ('qualifying_classification'). That is an approximation: grid penalties are not applied. It is never mixed with the
+   feed within one session. #}
 WITH results AS (
     SELECT * FROM {{ ref('stg_session_result') }}
 ),
@@ -3948,15 +4090,15 @@ grid_session AS (
 fastest AS (
     SELECT session_key, driver_number FROM {{ ref('fct_fastest_laps') }} WHERE is_overall_fastest_lap
 ),
-calc AS (
+calc_raw AS (
     SELECT
         r.session_key, r.meeting_key, r.driver_number,
         s.session_type, s.year, s.session_start_time,
-        COALESCE(g1.grid_position, g2.grid_position) AS grid_position,
-        CASE WHEN g1.grid_position IS NOT NULL THEN 'starting_grid' WHEN g2.grid_position IS NOT NULL THEN 'starting_grid_via_qualifying' END AS grid_source,
+        COALESCE(g1.grid_position, g2.grid_position) AS feed_grid,
+        CASE WHEN g1.grid_position IS NOT NULL THEN 'starting_grid' WHEN g2.grid_position IS NOT NULL THEN 'starting_grid_via_qualifying' END AS feed_source,
+        qr.position AS qualifying_position,
+        COUNT(COALESCE(g1.grid_position, g2.grid_position)) OVER (PARTITION BY r.session_key) AS feed_grid_rows,
         r.position AS final_position,
-        CASE WHEN COALESCE(g1.grid_position, g2.grid_position) IS NOT NULL AND r.position IS NOT NULL
-             THEN COALESCE(g1.grid_position, g2.grid_position) - r.position END AS positions_gained_or_lost,
         CASE
             WHEN r.dsq THEN 'DSQ' WHEN r.dns THEN 'DNS' WHEN r.dnf THEN 'DNF'
             WHEN r.gap_to_leader_lapped_text IS NOT NULL THEN 'Lapped'
@@ -3975,8 +4117,26 @@ calc AS (
     LEFT JOIN grid g1 ON r.session_key = g1.session_key AND r.driver_number = g1.driver_number
     LEFT JOIN grid_session gs ON r.session_key = gs.session_key
     LEFT JOIN grid g2 ON gs.grid_session_key = g2.session_key AND r.driver_number = g2.driver_number
+    LEFT JOIN results qr ON gs.grid_session_key = qr.session_key AND r.driver_number = qr.driver_number
     LEFT JOIN sessions s ON r.session_key = s.session_key
     LEFT JOIN fastest f ON r.session_key = f.session_key AND r.driver_number = f.driver_number
+),
+graded AS (
+    SELECT
+        *,
+        CASE WHEN feed_grid IS NOT NULL THEN feed_grid WHEN feed_grid_rows = 0 THEN qualifying_position END AS grid_position,
+        CASE WHEN feed_grid IS NOT NULL THEN feed_source WHEN feed_grid_rows = 0 AND qualifying_position IS NOT NULL THEN 'qualifying_classification' END AS grid_source
+    FROM calc_raw
+),
+calc AS (
+    SELECT
+        session_key, meeting_key, driver_number, session_type, year, session_start_time,
+        grid_position, grid_source,
+        final_position,
+        CASE WHEN grid_position IS NOT NULL AND final_position IS NOT NULL THEN grid_position - final_position END AS positions_gained_or_lost,
+        classification_status, laps_completed, race_time_seconds, gap_to_leader_seconds, gap_to_leader_lapped_text,
+        q1_seconds, q2_seconds, q3_seconds, race_duration, did_not_start, disqualified, set_session_fastest_lap
+    FROM graded
 )
 SELECT
     c.*,
@@ -4173,6 +4333,8 @@ models:
           - accepted_values:
               arguments: {values: ['SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET', 'UNKNOWN', 'TEST_UNKNOWN']}
               config: {severity: warn}
+      - name: is_restart_lap
+        description: "One of the var restart_laps_excluded laps after a neutralisation ended for this driver; GREEN but never representative."
       - name: fuel_corrected_lap_time_seconds
         description: "ASSUMPTION-DRIVEN: lap time minus var fuel_effect_seconds_per_lap x laps remaining. Race/Sprint only."
 
@@ -4206,9 +4368,19 @@ models:
     data_tests:
       - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, stop_number]}}
     columns:
-      - name: pit_lane_time_seconds
-        description: "Pit entry to exit as reported by OpenF1 (NOT stationary time)."
+      - name: time_lost_vs_field_seconds
+        description: "(in-lap + out-lap) minus the median lap time of the other cars' laps that started within var field_reference_window_seconds of the stopper's in-lap and out-lap start. The cost of the stop under an SC/VSC, where time_lost_seconds (against the stopper's own pace) is inflated by the field-wide slowdown. NULL on lap 1 or with fewer than var min_field_cars_for_reference reference cars."
+      - name: is_red_flag_stop
+        description: "TRUE when the in-lap or out-lap ran under a red flag: the car waited in the pit lane, so lane time and time_lost are not the cost of a stop."
         data_tests: [not_null]
+      - name: is_implausible_pit_time
+        description: "TRUE when pit_lane_time_seconds exceeds var max_plausible_pit_lane_seconds (red flag, car parked in the pit lane, bad data). Kept in the table, never in a median."
+        data_tests: [not_null]
+      - name: pit_lane_time_seconds
+        description: "Pit entry to exit as reported by OpenF1 (lane_duration; the legacy pit_duration field is used only for files written before the rename). NOT stationary time."
+        data_tests: [not_null]
+      - name: stationary_time_seconds
+        description: "Time the car stood in the box (OpenF1 stop_duration). Available from the 2024 US GP onwards; NULL before that and for stops the source did not time."
       - name: time_lost_seconds
         description: "In-lap + out-lap minus 2x the driver's median clean lap. Not meaningful under SC/VSC (see is_under_neutralisation); NULL for a lap-1 stop."
 
@@ -4279,7 +4451,7 @@ models:
         data_tests: [not_null_in_scope]
 
   - name: fct_telemetry_lap_summary
-    description: "Per-lap telemetry KPIs (top speed, throttle/brake application, braking zones, DRS, gear usage). Incremental by session."
+    description: "Per-lap telemetry KPIs (top speed, throttle/brake application, braking zones, DRS, gear usage). Incremental by session. A throttle or brake of 104 is the feed's 'no data' code and is excluded from full_throttle_fraction and braking_fraction (numerator and denominator); a lap with no valid brake reading has a NULL braking_fraction."
     data_tests:
       - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, lap_number], scope_column: session_key}}
 
@@ -4307,15 +4479,39 @@ models:
     description: "Team radio recording metadata (no transcription)."
 
   - name: fct_compound_pace_model
-    description: "Per driver per compound: fresh-tyre pace, degradation slope and r-squared from clean fuel-corrected laps. Input to the strategy simulator."
+    description: "Per driver per compound: pace at tyre age 0, degradation slope and r-squared from clean fuel-corrected laps. Input to the strategy simulator. UNKNOWN compounds are not fitted."
     data_tests:
       - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, tyre_compound]}}
+    columns:
+      - name: fresh_tyre_pace_seconds
+        description: "The fitted line at tyre age 0. An extrapolation when is_fresh_pace_extrapolated."
+      - name: is_fresh_pace_extrapolated
+        description: "TRUE when the first clean lap of the fit is older than var fresh_pace_extrapolation_tolerance_laps: the age-0 pace lies outside the observed ages."
+        data_tests: [not_null]
+      - name: pace_at_first_observed_age_seconds
+        description: "The fitted line at min_tyre_age: the pace the fit actually saw, not extrapolated."
+      - name: tyre_compound
+        data_tests:
+          - accepted_values: {arguments: {values: ['SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET']}}
 
   - name: fct_pit_loss_by_circuit
-    description: "Typical pit stop cost per circuit, split into green-flag and neutralised stops."
+    description: "Typical pit stop cost per circuit, split into green-flag and neutralised (SC/VSC) stops. The neutralised median is measured against the cars that stayed out (time_lost_vs_field_seconds). Red-flag stops and stops longer than var max_plausible_pit_lane_seconds are counted but never enter a median."
     columns:
       - name: circuit_key
         data_tests: [unique, not_null]
+      - name: median_green_time_lost_vs_field_seconds
+        description: "Median time lost by a green-flag stop against the cars running at the same time (time_lost_vs_field_seconds): the like-for-like denominator of neutralisation_discount_ratio."
+      - name: red_flag_stops
+        description: "Stops whose in-lap or out-lap ran under a red flag: left out of every median."
+        data_tests: [not_null]
+      - name: excluded_long_stops
+        description: "Stops with a pit-lane time above var max_plausible_pit_lane_seconds: left out of every median."
+        data_tests: [not_null]
+
+  - name: fct_pit_loss_asof
+    description: "Leakage-safe pit stop cost: one row per Race/Sprint session (as_of_session_key), from stops at its circuit in sessions that started BEFORE it. Use this, not fct_pit_loss_by_circuit, for anything that claims to be known before or during a race. No row when no earlier stop exists at the circuit."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [as_of_session_key]}}
 
   - name: fct_undercut_overcut
     description: "Pairs of related pit stops where the attacker ran directly behind the defender, with the outcome. See model header for limits."
@@ -4326,6 +4522,9 @@ models:
       - name: strategy_type
         data_tests:
           - accepted_values: {arguments: {values: ['UNDERCUT', 'OVERCUT', 'SAME_LAP']}}
+      - name: any_slow_stop
+        description: "TRUE when either car's stop was a slow stop (fct_pit_stops.is_slow_stop): the stop, not the strategy, decided the outcome."
+        data_tests: [not_null]
 
   - name: fct_safety_car_events
     description: "SC / VSC / red periods in Race sessions with the race laps they covered."
@@ -4343,6 +4542,11 @@ models:
     columns:
       - name: p_at_least_one_start
         data_tests: [not_null]
+
+  - name: fct_safety_car_hazard_asof
+    description: "Leakage-safe safety-car hazard: one set of rows per Race/Sprint session (as_of_session_key), built only from Race sessions that started BEFORE it (circuit rate and all-circuit prior). Use this, not fct_safety_car_hazard, for anything that claims to be known before or during a race. races_observed = 0 means the estimate is the all-circuit rate; the very first race has a NULL hazard."
+    data_tests:
+      - unique_combination_of_columns: {arguments: {combination_of_columns: [as_of_session_key, track_status, laps_remaining]}}
 
   - name: dim_session_corners
     description: >
@@ -4377,7 +4581,7 @@ Each test is a query that returns the **bad rows**; zero rows means pass. A **gr
 
 > **Documentation drift, a lesson in itself.** An earlier version of this file described `is_overall_fastest_lap` and `is_slow_stop` columns and an ASOF join for weather. **None of those exist in the models.** dbt did not complain because only the *tested* columns are checked, so the docs lied quietly. The version above is corrected to match the SQL. Treat `schema.yml` as code: review it whenever a model changes.
 
-**The singular tests (new in the second edition).** Besides the tests in `schema.yml`, `dbt_f1_transformations/tests/` holds 32 queries written for this project. The custom generic tests live in `tests/generic/` and have **no package dependency** (the dbt package hub is not always reachable): `unique_combination_of_columns`, and, new in the third edition, `not_null_in_scope`.
+**The singular tests (new in the second edition).** Besides the tests in `schema.yml`, `dbt_f1_transformations/tests/` holds 51 queries written for this project (32 in the second and third editions, 19 added in the fourth). The custom generic tests live in `tests/generic/` and have **no package dependency** (the dbt package hub is not always reachable): `unique_combination_of_columns`, and, new in the third edition, `not_null_in_scope`.
 
 | Test | What it protects | Severity |
 |---|---|---|
@@ -4389,7 +4593,7 @@ Each test is a query that returns the **bad rows**; zero rows means pass. A **gr
 | `assert_undercut_outcome_consistent` | the recorded outcome agrees with the signed gap | error |
 | `assert_safety_car_probability_valid` | probabilities within 0 and 1 and never falling as the horizon grows | error |
 | `assert_telemetry_speed_plausible` | no negative speed or one above 400 km/h | error |
-| `assert_pit_lane_time_plausible` | pit-lane times between 10 and 120 s (`fct_pit_stops` is Race and Sprint only); a review of long race stops | warn |
+| `assert_pit_lane_time_plausible` | pit-lane times between 10 and 120 s (`fct_pit_stops` is Race and Sprint only); a review of the stops that are *not* already explained as red-flag or implausibly long | warn |
 | `assert_pit_stops_only_in_races` | `fct_pit_stops` holds no practice or qualifying garage visits | error |
 | `assert_circuit_pit_loss_is_plausible` | each circuit's median green-flag pit-lane time is a race-stop value (10 to 120 s) | error |
 | `assert_sprints_are_typed_sprint` | a sprint is typed `Sprint`, not `Race` | error |
@@ -4410,6 +4614,25 @@ Each test is a query that returns the **bad rows**; zero rows means pass. A **gr
 | `assert_grid_sources_are_not_mixed` | a session's grid comes from the starting-grid feed or from a classification, never a mix | error |
 | `assert_push_laps_are_not_in_or_out_laps` | CI only: relies on the shape of the synthetic qualifying session | error, CI only |
 | `assert_sprint_grid_falls_back_to_qualifying_classification` | CI only: a Sprint with no starting-grid rows takes its grid from the qualifying classification | error, CI only |
+| `assert_restart_laps_follow_a_neutralisation` | a restart lap is not neutralised itself, is never representative and follows a neutralised lap of the same driver | error |
+| `assert_restart_laps_flagged_after_fixture_safety_car` | CI only: the flag lands on laps 9 and 10 of the synthetic race, not on 6 or 11 | error, CI only |
+| `assert_short_vsc_wording_makes_a_period` | CI only: `VSC DEPLOYED` with no ending message becomes a capped VSC period | error, CI only |
+| `assert_red_flag_message_without_flag_value_makes_a_period` | CI only: `RED FLAG - RACE SUSPENDED` with no flag value becomes a RED period that ends at the restart | error, CI only |
+| `assert_red_flag_cleared_before_next_red_ends_at_the_clear` | CI only: a restart that belongs to a later stoppage does not stretch an earlier, cleared red flag | error, CI only |
+| `assert_period_before_the_first_lap_start_is_kept` | CI only: a period that starts and ends before any lap has a start time is a lap-1 event in `fct_safety_car_events` | error, CI only |
+| `assert_red_stops_are_flagged_by_time` | a stop whose pit entry lies inside a RED period (60 s of slack) is `is_red_flag_stop` | error |
+| `assert_stationary_time_is_within_pit_lane_time` | a car cannot stand in the box longer than it is in the pit lane | warn |
+| `assert_time_lost_vs_field_is_consistent` | the field-relative cost equals in-lap plus out-lap minus the two field medians, and is `NULL` on lap 1 | error |
+| `assert_green_stop_counts_exclude_red_flag_stops` | `green_stops` counts only stops that are not neutralised, not red-flag and not implausibly long | error |
+| `assert_discount_ratio_compares_like_with_like` | `neutralisation_discount_ratio` uses the field-relative figure for both medians | error |
+| `assert_neutralisation_discount_is_positive` | a circuit with 10 or more neutralised stops does not show a negative discount | warn |
+| `assert_circuit_neutralised_loss_is_plausible` | the neutralised median stays below the plausibility cap (a red-flag stop once made it 1,900 s) | error |
+| `assert_pit_loss_asof_sees_only_earlier_stops` | the as-of pit loss recounts to stops from earlier sessions only | error |
+| `assert_hazard_asof_sees_only_earlier_races` | `races_observed` equals the number of earlier races at the circuit | error |
+| `assert_safety_car_probability_asof_valid` | the as-of probabilities are within 0 and 1 and never fall as the horizon grows | error |
+| `assert_fresh_pace_flag_matches_observed_ages` | `is_fresh_pace_extrapolated` is true exactly when the first clean lap is older than the tolerance | error |
+| `assert_slow_stops_are_flagged_in_undercut_contests` | a contest with a slow stop carries `any_slow_stop` | error |
+| `assert_unavailable_brake_is_not_braking` | a brake of 104 is excluded from `braking_fraction`, which is `NULL` when no reading is valid | error |
 | `assert_positions_in_range`, `assert_race_results_have_laps`, `assert_results_have_driver_dimension` | sanity and reconciliation | warn |
 
 **Why `assert_lap_start_times_increase` and `assert_stint_ranges_valid` are errors.** Both check the *source data*, and real OpenF1 data does contain such rows (the author's first real run reported 59 and 23). Instead of downgrading them to warnings, `stg_laps` and `stg_stints` now remove those rows, so the tests guard the staging layer's cleaning and stay strict everywhere. **Three newer tests are different.** `assert_race_trace_leader_time_increases`, `assert_neutralisation_periods_do_not_overlap` and `assert_penalties_not_double_counted` can fail on real data for reasons that need a human look, so their severity is set from the target name: `config(severity = 'error' if target.name == 'ci' else 'warn')`. `docs/ISSUES_CHECKLIST.md` lists what each real-data warning turned out to be.
@@ -4437,12 +4660,16 @@ Open the **lineage graph** (the blue circle, bottom right): it shows every sourc
 
 New in the second edition. Three models turn lap and stop data into strategy questions.
 
-**Step 1: How fast is each tyre, and how quickly does it die?** `fct_compound_pace_model` fits a straight line of fuel-corrected lap time against tyre age for each driver and compound, over representative laps. The **intercept** is the pace on a fresh tyre, the **slope** is degradation in seconds per lap, and **r-squared** says how much a straight line explains. It needs `min_stint_laps_for_degradation` clean laps, otherwise it stays silent rather than report noise.
+**Step 1: How fast is each tyre, and how quickly does it die?** `fct_compound_pace_model` fits a straight line of fuel-corrected lap time against tyre age for each driver and compound, over representative laps. The **intercept** is the fitted line at tyre age 0, the **slope** is degradation in seconds per lap, and **r-squared** says how much a straight line explains. It needs `min_stint_laps_for_degradation` clean laps, otherwise it stays silent rather than report noise. Two fourth-edition changes keep it honest. The age-0 value is an **extrapolation** whenever the clean laps start later (a used set, or a stint whose first laps ran under a safety car), so `is_fresh_pace_extrapolated` says so (first observed age above `fresh_pace_extrapolation_tolerance_laps`) and `pace_at_first_observed_age_seconds` is the same line read where the data begins. And compounds OpenF1 does not name (`UNKNOWN`, `TEST_UNKNOWN`) are not fitted: one line through several different, unnamed tyres means nothing.
 
 ```sql
 {# Per driver per compound: fuel-corrected lap time as a straight line in tyre age
-   (intercept = pace on fresh tyres, slope = degradation s/lap, r2 = how well a line explains it).
-   Feeds the race strategy simulator. Needs var min_stint_laps_for_degradation clean laps per compound. #}
+   (intercept = pace at tyre age 0, slope = degradation s/lap, r2 = how well a line explains it).
+   Feeds the race strategy simulator. Needs var min_stint_laps_for_degradation clean laps per compound.
+   fresh_tyre_pace_seconds is the line's value at tyre age 0, which is an EXTRAPOLATION whenever the clean laps start later than that (a run on used
+   tyres, or a stint whose first laps were under SC): is_fresh_pace_extrapolated says so (first observed age above var
+   fresh_pace_extrapolation_tolerance_laps), and pace_at_first_observed_age_seconds is the same line read at the first lap that was actually seen.
+   Compounds OpenF1 does not name (UNKNOWN, TEST_UNKNOWN) are left out: one fit over several different, unnamed tyres has no meaning. #}
 WITH laps AS (
     SELECT
         session_key, meeting_key, driver_number, tyre_compound,
@@ -4451,7 +4678,7 @@ WITH laps AS (
         CASE WHEN is_representative_lap AND tyre_age_this_lap IS NOT NULL AND COALESCE(fuel_corrected_lap_time_seconds, lap_time_seconds) IS NOT NULL
              THEN {{ f1_cast('tyre_age_this_lap', 'double') }} END AS x
     FROM {{ ref('int_lap_context') }}
-    WHERE tyre_compound IS NOT NULL
+    WHERE tyre_compound IS NOT NULL AND tyre_compound NOT IN ('UNKNOWN', 'TEST_UNKNOWN')
 )
 SELECT
     session_key, meeting_key, driver_number, tyre_compound,
@@ -4460,17 +4687,24 @@ SELECT
     {{ f1_regr_slope('y', 'x') }} AS degradation_seconds_per_lap,
     {{ f1_r2('y', 'x') }} AS r_squared,
     MIN(x) AS min_tyre_age,
-    MAX(x) AS max_tyre_age
+    MAX(x) AS max_tyre_age,
+    MIN(x) > {{ var('fresh_pace_extrapolation_tolerance_laps', 3) }} AS is_fresh_pace_extrapolated,
+    {{ f1_regr_intercept('y', 'x') }} + {{ f1_regr_slope('y', 'x') }} * MIN(x) AS pace_at_first_observed_age_seconds
 FROM laps
 GROUP BY session_key, meeting_key, driver_number, tyre_compound
 HAVING COUNT(y) >= {{ var('min_stint_laps_for_degradation') }}
 ```
 
-**Step 2: What does a stop cost at this circuit?** `fct_pit_loss_by_circuit` summarises `fct_pit_stops` per circuit, separating green-flag stops from stops under a neutralisation. Under a safety car a stop is cheaper because the field is slow anyway, and `neutralisation_discount_ratio` measures how much cheaper. **Medians are exact:** the model computes them with window functions, because BigQuery has no exact grouped median and `APPROX_QUANTILES` would silently change the numbers (Chapter 10).
+**Step 2: What does a stop cost at this circuit?** `fct_pit_loss_by_circuit` summarises `fct_pit_stops` per circuit, separating green-flag stops from stops under a neutralisation. Under a safety car a stop is cheaper because the field is slow anyway, and `neutralisation_discount_ratio` measures how much cheaper. Both halves of that ratio are now measured **against the cars still running** (`time_lost_vs_field_seconds`): against the stopper's own pace, a neutralised stop looked three times as expensive as a green one and the ratio went negative. Red-flag stops and stops longer than `max_plausible_pit_lane_seconds` are counted (`red_flag_stops`, `excluded_long_stops`) but never enter a median; one circuit's "neutralised" median had been 1,900 s. `median_green_time_lost_seconds` stays on the stopper's own pace for its existing consumers, and `median_green_time_lost_vs_field_seconds` is the like-for-like denominator. **Medians are exact:** the model computes them with window functions, because BigQuery has no exact grouped median and `APPROX_QUANTILES` would silently change the numbers (Chapter 10).
 
 ```sql
-{# Typical cost of a stop at each circuit, split into green-flag and neutralised stops.
-   neutralisation_discount_ratio = how much cheaper a stop is under SC/VSC/red (NULL until both kinds are observed). #}
+{# median_neutralised_time_lost_seconds is measured against the cars that stayed out on the same laps (fct_pit_stops.time_lost_vs_field_seconds), NOT against the stopper's own clean
+   pace: under an SC or VSC every car is 25-30 s slower on those laps, which made a stop look 3x more expensive than a green one (a negative discount ratio).
+   Typical cost of a stop at each circuit, split into green-flag and neutralised (SC/VSC) stops. Red-flag stops (the car waits in the pit lane for up to 40 minutes) and
+   any stop longer than var max_plausible_pit_lane_seconds are counted (red_flag_stops, excluded_long_stops) but never enter a median: they made a 'neutralised' median of 1,900 s.
+   neutralisation_discount_ratio = how much cheaper a stop is under SC/VSC (NULL until both kinds are observed), with BOTH medians measured against the cars running at the same time
+   (median_green_time_lost_vs_field_seconds and median_neutralised_time_lost_seconds). A green stop is one whose laps were not under SC/VSC/red, that was not entered during a red-flag
+   period and that is not implausibly long; is_implausible_pit_time and is_red_flag_stop are never NULL (fct_pit_stops filters lane_duration IS NOT NULL and tests both not_null). #}
 WITH stops AS (
     SELECT p.*, s.circuit_key, s.year
     FROM {{ ref('fct_pit_stops') }} p
@@ -4480,25 +4714,82 @@ medians AS (
     -- exact medians via window functions (BigQuery has no exact grouped median; APPROX_QUANTILES would only be approximate)
     SELECT
         *,
-        {{ f1_median_over('CASE WHEN NOT is_under_neutralisation THEN pit_lane_time_seconds END', 'circuit_key') }} AS med_green_lane,
-        {{ f1_median_over('CASE WHEN NOT is_under_neutralisation THEN time_lost_seconds END', 'circuit_key') }} AS med_green_lost,
-        {{ f1_median_over('CASE WHEN is_under_neutralisation THEN time_lost_seconds END', 'circuit_key') }} AS med_neutralised_lost
+        {{ f1_median_over('CASE WHEN NOT is_under_neutralisation AND NOT is_red_flag_stop AND NOT is_implausible_pit_time THEN pit_lane_time_seconds END', 'circuit_key') }} AS med_green_lane,
+        {{ f1_median_over('CASE WHEN NOT is_under_neutralisation AND NOT is_red_flag_stop AND NOT is_implausible_pit_time THEN time_lost_seconds END', 'circuit_key') }} AS med_green_lost,
+        {{ f1_median_over('CASE WHEN NOT is_under_neutralisation AND NOT is_red_flag_stop AND NOT is_implausible_pit_time THEN time_lost_vs_field_seconds END', 'circuit_key') }} AS med_green_lost_vs_field,
+        {{ f1_median_over('CASE WHEN is_under_neutralisation AND NOT is_red_flag_stop AND NOT is_implausible_pit_time THEN time_lost_vs_field_seconds END', 'circuit_key') }} AS med_neutralised_lost
     FROM stops
 )
 SELECT
     circuit_key,
     COUNT(*) AS stops_observed,
-    COUNT(CASE WHEN NOT is_under_neutralisation THEN 1 END) AS green_stops,
-    COUNT(CASE WHEN is_under_neutralisation THEN 1 END) AS neutralised_stops,
+    COUNT(CASE WHEN NOT is_under_neutralisation AND NOT is_red_flag_stop AND NOT is_implausible_pit_time THEN 1 END) AS green_stops,
+    COUNT(CASE WHEN is_under_neutralisation AND NOT is_red_flag_stop AND NOT is_implausible_pit_time THEN 1 END) AS neutralised_stops,
+    COUNT(CASE WHEN is_red_flag_stop THEN 1 END) AS red_flag_stops,
+    COUNT(CASE WHEN is_implausible_pit_time THEN 1 END) AS excluded_long_stops,
     MAX(med_green_lane) AS median_green_pit_lane_time_seconds,
     MAX(med_green_lost) AS median_green_time_lost_seconds,
+    MAX(med_green_lost_vs_field) AS median_green_time_lost_vs_field_seconds,
     MAX(med_neutralised_lost) AS median_neutralised_time_lost_seconds,
-    1 - MAX(med_neutralised_lost) / NULLIF(MAX(med_green_lost), 0) AS neutralisation_discount_ratio
+    -- like for like: BOTH medians are measured against the cars running at the same time (time_lost_vs_field_seconds). median_green_time_lost_seconds stays on the stopper's own
+    -- clean pace for its existing consumers; dividing a field-relative neutralised median by it mixed two baselines.
+    1 - MAX(med_neutralised_lost) / NULLIF(MAX(med_green_lost_vs_field), 0) AS neutralisation_discount_ratio
 FROM medians
 GROUP BY circuit_key
 ```
 
-**Step 3: Did the undercut work?** An **undercut** is stopping *earlier* than the car ahead, hoping fresh tyres gain more time than the stop costs. An **overcut** is staying out longer. `fct_undercut_overcut` pairs every two related stops (within `undercut_window_laps`) where one driver ran directly behind the other, and records who stopped first, the gap before and after both stops, and whether the attacker ended up ahead.
+**Step 2b: The same numbers, as they were known before the race.** `fct_pit_loss_asof` is the leakage-safe twin of the table above: one row per Race or Sprint session (`as_of_session_key`), from stops at its circuit in sessions that started strictly before it. The columns and rules are the same. On real data (Shanghai 2026) the median green-flag time lost was 24.741 s with every stop and 24.559 s as of the race. A session with no earlier stop at its circuit has no row, so callers must fall back to a default and say so.
+
+```sql
+{# LEAKAGE-SAFE twin of fct_pit_loss_by_circuit: one row per Race or Sprint session (as_of_session_key) with the typical cost of a stop at ITS circuit,
+   from stops in sessions that started strictly BEFORE it. fct_pit_loss_by_circuit uses every stop at the circuit, including the race being
+   analysed. Real data, Shanghai 2026: median green-flag time lost 24.741 s with all stops, 24.559 s as of the race (a small leak here; larger
+   wherever a circuit has few stops). Same columns and rules as fct_pit_loss_by_circuit (green = neither the in-lap nor the out-lap under
+   SC/VSC/red, not a red-flag stop, not an implausibly long stop). A session with no earlier stop at its circuit has no row: callers must fall back and say so. #}
+WITH targets AS (
+    SELECT session_key AS as_of_session_key, circuit_key, session_start_time AS as_of_time
+    FROM {{ ref('dim_sessions') }}
+    WHERE session_type IN ('Race', 'Sprint')
+),
+stops AS (
+    SELECT p.is_under_neutralisation, p.is_red_flag_stop, p.is_implausible_pit_time, p.pit_lane_time_seconds, p.time_lost_seconds, p.time_lost_vs_field_seconds, s.circuit_key, s.session_start_time
+    FROM {{ ref('fct_pit_stops') }} p
+    JOIN {{ ref('dim_sessions') }} s ON p.session_key = s.session_key
+),
+visible AS (
+    SELECT t.as_of_session_key, t.circuit_key, s.is_under_neutralisation, s.is_red_flag_stop, s.is_implausible_pit_time, s.pit_lane_time_seconds, s.time_lost_seconds, s.time_lost_vs_field_seconds
+    FROM targets t
+    JOIN stops s ON s.circuit_key = t.circuit_key AND s.session_start_time < t.as_of_time
+),
+medians AS (
+    -- exact medians via window functions (BigQuery has no exact grouped median), exactly as in fct_pit_loss_by_circuit
+    SELECT
+        *,
+        {{ f1_median_over('CASE WHEN NOT is_under_neutralisation AND NOT is_red_flag_stop AND NOT is_implausible_pit_time THEN pit_lane_time_seconds END', 'as_of_session_key') }} AS med_green_lane,
+        {{ f1_median_over('CASE WHEN NOT is_under_neutralisation AND NOT is_red_flag_stop AND NOT is_implausible_pit_time THEN time_lost_seconds END', 'as_of_session_key') }} AS med_green_lost,
+        {{ f1_median_over('CASE WHEN NOT is_under_neutralisation AND NOT is_red_flag_stop AND NOT is_implausible_pit_time THEN time_lost_vs_field_seconds END', 'as_of_session_key') }} AS med_green_lost_vs_field,
+        {{ f1_median_over('CASE WHEN is_under_neutralisation AND NOT is_red_flag_stop AND NOT is_implausible_pit_time THEN time_lost_vs_field_seconds END', 'as_of_session_key') }} AS med_neutralised_lost
+    FROM visible
+)
+SELECT
+    as_of_session_key, circuit_key,
+    COUNT(*) AS stops_observed,
+    COUNT(CASE WHEN NOT is_under_neutralisation AND NOT is_red_flag_stop AND NOT is_implausible_pit_time THEN 1 END) AS green_stops,
+    COUNT(CASE WHEN is_under_neutralisation AND NOT is_red_flag_stop AND NOT is_implausible_pit_time THEN 1 END) AS neutralised_stops,
+    COUNT(CASE WHEN is_red_flag_stop THEN 1 END) AS red_flag_stops,
+    COUNT(CASE WHEN is_implausible_pit_time THEN 1 END) AS excluded_long_stops,
+    MAX(med_green_lane) AS median_green_pit_lane_time_seconds,
+    MAX(med_green_lost) AS median_green_time_lost_seconds,
+    MAX(med_green_lost_vs_field) AS median_green_time_lost_vs_field_seconds,
+    MAX(med_neutralised_lost) AS median_neutralised_time_lost_seconds,
+    -- like for like: BOTH medians are measured against the cars running at the same time (time_lost_vs_field_seconds). median_green_time_lost_seconds stays on the stopper's own
+    -- clean pace for its existing consumers; dividing a field-relative neutralised median by it mixed two baselines.
+    1 - MAX(med_neutralised_lost) / NULLIF(MAX(med_green_lost_vs_field), 0) AS neutralisation_discount_ratio
+FROM medians
+GROUP BY as_of_session_key, circuit_key
+```
+
+**Step 3: Did the undercut work?** An **undercut** is stopping *earlier* than the car ahead, hoping fresh tyres gain more time than the stop costs. An **overcut** is staying out longer. `fct_undercut_overcut` pairs every two related stops (within `undercut_window_laps`) where one driver ran directly behind the other, and records who stopped first, the gap before and after both stops, and whether the attacker ended up ahead. A contest in which either car made a **slow stop** is kept but flagged `any_slow_stop`: a 10 s slow stop decides the outcome by itself, so it says nothing about undercut or overcut strategy, and the analyst page can hide those rows.
 
 ```sql
 {#
@@ -4510,9 +4801,11 @@ GROUP BY circuit_key
   Limits: pairs only if adjacent before the first stop and within var undercut_max_gap_seconds; gap/position come from
   lap-end cumulative times, so a position swap that happens and reverses inside one lap is invisible. Stops under
   SC/VSC are kept but flagged (any_neutralisation) because the pit-loss maths changes completely there.
+  A contest in which either car had a SLOW stop (pit-lane time above the session median by var slow_stop_margin_seconds, see fct_pit_stops.is_slow_stop)
+  is kept but flagged (any_slow_stop): a 10 s slow stop decides the outcome by itself, so it says nothing about undercut or overcut strategy.
 #}
 WITH stops AS (
-    SELECT session_key, driver_number, stop_number, lap_number, tyre_age_before, is_under_neutralisation
+    SELECT session_key, driver_number, stop_number, lap_number, tyre_age_before, is_under_neutralisation, COALESCE(is_slow_stop, FALSE) AS is_slow_stop
     FROM {{ ref('fct_pit_stops') }}
 ),
 trace AS (
@@ -4528,6 +4821,7 @@ pairs AS (
         d.driver_number AS defender_driver_number, d.stop_number AS defender_stop_number, d.lap_number AS defender_stop_lap,
         d.tyre_age_before AS defender_tyre_age_at_stop,
         (a.is_under_neutralisation OR d.is_under_neutralisation) AS any_neutralisation,
+        (a.is_slow_stop OR d.is_slow_stop) AS any_slow_stop,
         LEAST(a.lap_number, d.lap_number) - 1 AS lap_before,
         GREATEST(a.lap_number, d.lap_number) + 1 AS lap_after
     FROM stops a
@@ -4562,7 +4856,8 @@ SELECT
     gap_after_seconds,
     gap_before_seconds - gap_after_seconds AS gap_swing_seconds,
     attacker_position_after < defender_position_after AS attacker_ahead_after,
-    any_neutralisation
+    any_neutralisation,
+    any_slow_stop
 FROM positioned
 WHERE attacker_position_before = defender_position_before + 1
   AND gap_before_seconds <= {{ var('undercut_max_gap_seconds') }}
@@ -4572,17 +4867,20 @@ WHERE attacker_position_before = defender_position_before + 1
 
 * Gap and position come from lap-end cumulative times, so a swap that happens and reverses inside a single lap is invisible.
 * Stops under a safety car are kept but flagged (`any_neutralisation`), because the pit-loss arithmetic is completely different there.
-* `time_lost_seconds` includes any traffic on the out-lap, and `pit_lane_time_seconds` is pit entry to exit as the API reports it, **not** stationary time (the API does not give that).
+* `time_lost_seconds` includes any traffic on the out-lap and is only meaningful under green flags; `pit_lane_time_seconds` is pit entry to exit (`lane_duration`), **not** stationary time, which the API reports separately from the 2024 US Grand Prix onwards as `stationary_time_seconds` and leaves `NULL` before that.
 
 #### **Task 6: Safety-Car Risk**
 
 New in the second edition. A strategy decision depends on how likely a safety car is, so this model estimates it from history.
 
-**Step 1: List the periods.** `fct_safety_car_events` puts each SC, VSC and red-flag period into a race lap (the highest lap any car had started when it began):
+**Step 1: List the periods.** `fct_safety_car_events` puts each SC, VSC and red-flag period into a race lap (the highest lap any car had started when it began). A period that starts, or ends, before any lap has a start time is a **lap-1 event** (`start_lap` 1): a red flag on the first lap or before the start (Monaco and Suzuka 2024, Spa 2025) used to be dropped by an inner join to the laps and is now kept by a `LEFT JOIN`:
 
 ```sql
 {# Every SC / VSC / red period in a Race, with the race lap it started and ended on (lap = the highest lap any car had
-   started at that moment, i.e. effectively the leader's lap). #}
+   started at that moment, i.e. effectively the leader's lap).
+   A period that starts before ANY lap has a start time is a lap-1 period: a red flag on the first lap (lap 1 often has no start time, Monaco and Suzuka 2024) or
+   before the start (delayed start, Spa 2025). It gets start_lap 1 instead of NULL, and so does a period that ENDS before any lap has a start time (a VSC inside an untimed
+   lap 1): end_lap 1, duration_laps 1. They used to be dropped by an inner join to the laps; the join below is a LEFT JOIN so they stay. #}
 WITH periods AS (
     SELECT p.session_key, s.circuit_key, s.year, p.track_status, p.period_start, p.period_end
     FROM {{ ref('int_track_status_periods') }} p
@@ -4597,13 +4895,13 @@ race_length AS (
 )
 SELECT
     p.session_key, p.circuit_key, p.year, p.track_status, p.period_start, p.period_end,
-    MAX(CASE WHEN l.lap_start_ts <= p.period_start THEN l.lap_number END) AS start_lap,
-    MAX(l.lap_number) AS end_lap,
-    MAX(l.lap_number) - MAX(CASE WHEN l.lap_start_ts <= p.period_start THEN l.lap_number END) + 1 AS duration_laps,
+    COALESCE(MAX(CASE WHEN l.lap_start_ts <= p.period_start THEN l.lap_number END), 1) AS start_lap,
+    COALESCE(MAX(l.lap_number), 1) AS end_lap,
+    COALESCE(MAX(l.lap_number), 1) - COALESCE(MAX(CASE WHEN l.lap_start_ts <= p.period_start THEN l.lap_number END), 1) + 1 AS duration_laps,
     {{ f1_seconds_between('p.period_start', 'p.period_end') }} AS duration_seconds,
     MAX(r.race_laps) AS race_laps
 FROM periods p
-JOIN laps l ON p.session_key = l.session_key AND l.lap_start_ts <= p.period_end
+LEFT JOIN laps l ON p.session_key = l.session_key AND l.lap_start_ts <= p.period_end
 JOIN race_length r ON p.session_key = r.session_key
 GROUP BY p.session_key, p.circuit_key, p.year, p.track_status, p.period_start, p.period_end
 ```
@@ -4673,11 +4971,98 @@ FROM rates r
 CROSS JOIN horizons h
 ```
 
+**Step 3: The same estimate, without peeking.** `fct_safety_car_hazard` uses every race in the warehouse, including the race you are analysing and every later round (the all-circuit prior pools them all). That is fine for a description of history and wrong for anything that claims to be known *before* a race. `fct_safety_car_hazard_asof` is its **leakage-safe twin**: one set of rows per Race or Sprint session (`as_of_session_key`), built only from Race sessions that started strictly **before** it. The formula is identical; only the set of races differs. On real data (Shanghai 2026, prior of 300 laps) the chance of a safety car in the next 30 laps was 33.8% with all races and 31.8% as of the race, and for a VSC 15.9% against 20.7%. A circuit with no earlier race still gets rows (`races_observed = 0`: the estimate *is* the all-circuit rate), and the very first race in the warehouse has nothing to learn from, so its hazard is `NULL`. The dashboards and the simulator read this table.
+
+```sql
+{# LEAKAGE-SAFE twin of fct_safety_car_hazard: one set of rows per Race or Sprint session (as_of_session_key), built ONLY from Race sessions that
+   started strictly BEFORE that session. fct_safety_car_hazard uses every race in the warehouse, so a March race was calibrated on its own safety car
+   AND on every later round (the all-circuit prior pools them all). Real data, Shanghai 2026 (prior 300 laps): SC in the next 30 laps 33.8% with all
+   races against 31.8% as of the race; VSC 15.9% against 20.7%.
+   Same model and formula as fct_safety_car_hazard (constant per-lap hazard, shrunk toward the all-circuit rate with var sc_prior_laps), only the
+   set of races differs. Circuits with no earlier race still get rows (races_observed = 0): the estimate then IS the all-circuit rate. The very
+   first race in the warehouse has nothing before it, so its hazard is NULL. #}
+WITH targets AS (
+    SELECT session_key AS as_of_session_key, circuit_key, session_start_time AS as_of_time
+    FROM {{ ref('dim_sessions') }}
+    WHERE session_type IN ('Race', 'Sprint')
+),
+races AS (
+    SELECT s.circuit_key, s.session_key, s.session_start_time, MAX(l.lap_number) AS race_laps
+    FROM {{ ref('int_lap_context') }} l
+    JOIN {{ ref('dim_sessions') }} s ON l.session_key = s.session_key
+    WHERE s.session_type = 'Race'
+    GROUP BY s.circuit_key, s.session_key, s.session_start_time
+),
+statuses AS (
+    SELECT 'SC' AS track_status UNION ALL SELECT 'VSC'
+),
+events AS (
+    SELECT session_key, track_status, COUNT(*) AS starts, SUM(duration_laps) AS total_duration_laps
+    FROM {{ ref('fct_safety_car_events') }}
+    WHERE track_status IN ('SC', 'VSC')
+    GROUP BY session_key, track_status
+),
+race_status AS (
+    SELECT r.circuit_key, r.session_key, r.session_start_time, r.race_laps, st.track_status,
+           COALESCE(e.starts, 0) AS starts, COALESCE(e.total_duration_laps, 0) AS total_duration_laps
+    FROM races r
+    CROSS JOIN statuses st
+    LEFT JOIN events e ON e.session_key = r.session_key AND e.track_status = st.track_status
+),
+visible AS (
+    -- what each target is allowed to see: races that started strictly before it
+    SELECT t.as_of_session_key, t.circuit_key AS target_circuit_key, rs.circuit_key, rs.session_key, rs.race_laps, rs.track_status,
+           rs.starts, rs.total_duration_laps
+    FROM targets t
+    JOIN race_status rs ON rs.session_start_time < t.as_of_time
+),
+global_rate AS (
+    SELECT as_of_session_key, track_status, SUM(starts) * 1.0 / NULLIF(SUM(race_laps), 0) AS global_hazard_per_lap
+    FROM visible
+    GROUP BY as_of_session_key, track_status
+),
+circuit_status AS (
+    SELECT as_of_session_key, track_status,
+           COUNT(*) AS races, SUM(race_laps) AS laps, SUM(starts) AS starts, SUM(total_duration_laps) AS total_duration_laps,
+           COUNT(CASE WHEN starts > 0 THEN 1 END) AS races_affected
+    FROM visible
+    WHERE circuit_key = target_circuit_key
+    GROUP BY as_of_session_key, track_status
+),
+horizons AS (
+    SELECT 5 AS laps_remaining UNION ALL SELECT 10 UNION ALL SELECT 20 UNION ALL SELECT 30
+    UNION ALL SELECT 40 UNION ALL SELECT 50 UNION ALL SELECT 60
+),
+rates AS (
+    SELECT
+        t.as_of_session_key, t.circuit_key, st.track_status,
+        COALESCE(c.races, 0) AS races, COALESCE(c.laps, 0) AS laps, COALESCE(c.starts, 0) AS starts,
+        COALESCE(c.races_affected, 0) AS races_affected,
+        c.total_duration_laps * 1.0 / NULLIF(c.starts, 0) AS avg_duration_laps,
+        g.global_hazard_per_lap,
+        COALESCE(c.starts, 0) * 1.0 / NULLIF(c.laps, 0) AS raw_hazard_per_lap,
+        (COALESCE(c.starts, 0) + {{ var('sc_prior_laps') }} * g.global_hazard_per_lap) / (COALESCE(c.laps, 0) + {{ var('sc_prior_laps') }}) AS shrunk_hazard_per_lap
+    FROM targets t
+    CROSS JOIN statuses st
+    LEFT JOIN circuit_status c ON c.as_of_session_key = t.as_of_session_key AND c.track_status = st.track_status
+    LEFT JOIN global_rate g ON g.as_of_session_key = t.as_of_session_key AND g.track_status = st.track_status
+)
+SELECT
+    r.as_of_session_key, r.circuit_key, r.track_status, h.laps_remaining,
+    r.races AS races_observed, r.laps AS race_laps_observed, r.starts AS starts_observed,
+    r.races_affected, r.avg_duration_laps,
+    r.raw_hazard_per_lap, r.global_hazard_per_lap, r.shrunk_hazard_per_lap,
+    1 - POWER(1 - r.shrunk_hazard_per_lap, h.laps_remaining) AS p_at_least_one_start,
+    (r.races < 3) AS low_sample
+FROM rates r
+CROSS JOIN horizons h
+```
+
 > **Be honest about what this is.** Per-circuit estimates rest on a handful of races, so treat `low_sample = true` rows as weak. The constant-hazard assumption ignores lap-1 incidents, weather and late-race effects, and red flags are not modelled. It is a defensible baseline, not a forecast.
 
 #### **Task 7: The Strategy Simulator (Python)**
 
-New in the second edition. SQL answered *what happened*; the simulator answers *what if*: given measured tyre pace, pit loss and safety-car risk, which strategy is expected to finish fastest? It lives in **analytics/f1_strategy/** and reads the three tables above.
+New in the second edition. SQL answered *what happened*; the simulator answers *what if*: given measured tyre pace, pit loss and safety-car risk, which strategy is expected to finish fastest? It lives in **analytics/f1_strategy/** and reads the three tables above, or, where the warehouse has them, their leakage-safe `_asof` twins.
 
 **Step 1: The data classes.** A strategy is a sequence of (compound, laps) stints; the race context holds the assumptions.
 
@@ -4733,7 +5118,11 @@ class SimResult:
     sc_mask: np.ndarray                   # shape (n_sims, laps), shared by all strategies (paired comparison)
 
     def summary(self):
-        best = self.totals.argmin(axis=0)
+        # p_best: the share of simulations in which a strategy is the fastest. Strategies that tie (to within a microsecond) share the credit, because argmin
+        # gives all of it to the lowest index, which made equivalent strategies look very different.
+        floor = self.totals.min(axis=0)
+        tied = np.isclose(self.totals, floor, rtol=0.0, atol=1e-6)
+        credit = tied / tied.sum(axis=0)
         rows = []
         for i, s in enumerate(self.strategies):
             t = self.totals[i]
@@ -4741,7 +5130,7 @@ class SimResult:
                 "strategy": s.label(), "stops": s.stops,
                 "mean_s": float(t.mean()), "median_s": float(np.median(t)),
                 "p10_s": float(np.percentile(t, 10)), "p90_s": float(np.percentile(t, 90)),
-                "p_best": float((best == i).mean()),
+                "p_best": float(credit[i].mean()),
             })
         return sorted(rows, key=lambda r: r["mean_s"])
 ```
@@ -4844,7 +5233,7 @@ def rank_strategies(ctx: RaceContext, models: Dict[str, CompoundModel], strategi
     return res.summary()[:top]
 ```
 
-**Step 4: Feed it from the warehouse.** `load_inputs` reads the three tables, takes the driver's own pace where it exists and the median of all drivers otherwise, clips a negative degradation to zero, and **records every value that was a fallback instead of a measurement** so you can see what the answer rests on.
+**Step 4: Feed it from the warehouse.** `load_inputs` reads the three tables, takes the driver's own pace where it exists and the median of all drivers otherwise, clips a negative degradation to zero, and **records every value that was a fallback instead of a measurement** so you can see what the answer rests on. Pace comes from the session being calibrated on; pit loss, the neutralised-stop discount and the safety-car hazard describe the circuit and must be known *before* the race, so they come from `fct_pit_loss_asof` and `fct_safety_car_hazard_asof` keyed by `as_of_session_key` (the target session, which defaults to the calibration session, right for a post-race run). A warehouse built before those marts falls back to the all-races marts, and the provenance says `LEGACY all-races marts` loudly. The ranking's `p_best` now shares the credit between strategies that tie to within a microsecond: `argmin` gave all of it to the lowest index, which made equivalent strategies look very different.
 
 ```python
 """Build simulator inputs from the dbt marts. Every value that is a FALLBACK (not measured) is recorded in provenance."""
@@ -4852,8 +5241,23 @@ from statistics import median
 from .model import CompoundModel, RaceContext
 
 
-def load_inputs(con, session_key: int, driver_number: int = None, total_laps: int = None, overrides: dict = None):
+ASOF_TABLES = ("fct_pit_loss_asof", "fct_safety_car_hazard_asof")
+
+
+def _have_asof_tables(con) -> bool:
+    """True when both leakage-safe marts exist in this warehouse (they are new: an older warehouse has only the all-races marts)."""
+    n = con.execute("SELECT COUNT(DISTINCT table_name) FROM information_schema.tables WHERE table_name IN (?, ?)", list(ASOF_TABLES)).fetchone()[0]
+    return n == len(ASOF_TABLES)
+
+
+def load_inputs(con, session_key: int, driver_number: int = None, total_laps: int = None, overrides: dict = None, as_of_session_key: int = None):
+    """Simulator inputs. Pace models come from `session_key` (the session being calibrated on). Pit loss, neutralised-stop discount and safety-car
+    hazard describe the circuit and must be known BEFORE the race being analysed, so they come from the leakage-safe as-of marts keyed by
+    `as_of_session_key` (the target session; defaults to `session_key`, which is right for a post-race, in-sample run). An older warehouse without
+    those marts falls back to the all-races marts, which include this race and later ones: provenance says so loudly."""
     prov, overrides = {}, overrides or {}
+    as_of = session_key if as_of_session_key is None else as_of_session_key
+    asof = _have_asof_tables(con)
     sess = con.execute("SELECT circuit_key FROM dim_sessions WHERE session_key = ?", [session_key]).fetchone()
     if sess is None:
         raise ValueError(f"session {session_key} not found in dim_sessions")
@@ -4883,18 +5287,32 @@ def load_inputs(con, session_key: int, driver_number: int = None, total_laps: in
         models[comp] = CompoundModel(float(pace), float(deg))
         prov.setdefault(f"{comp}.model", f"measured: {how}")
 
-    pl = con.execute("SELECT median_green_time_lost_seconds, median_green_pit_lane_time_seconds, neutralisation_discount_ratio "
-                     "FROM fct_pit_loss_by_circuit WHERE circuit_key = ?", [circuit]).fetchone()
+    if asof:
+        pl = con.execute("SELECT median_green_time_lost_seconds, median_green_pit_lane_time_seconds, neutralisation_discount_ratio "
+                         "FROM fct_pit_loss_asof WHERE as_of_session_key = ?", [as_of]).fetchone()
+        sc = con.execute("SELECT shrunk_hazard_per_lap, avg_duration_laps, low_sample, races_observed FROM fct_safety_car_hazard_asof "
+                         "WHERE as_of_session_key = ? AND track_status = 'SC' AND laps_remaining = 5", [as_of]).fetchone()
+        basis = f"as of session {as_of}: only earlier sessions"
+    else:
+        pl = con.execute("SELECT median_green_time_lost_seconds, median_green_pit_lane_time_seconds, neutralisation_discount_ratio "
+                         "FROM fct_pit_loss_by_circuit WHERE circuit_key = ?", [circuit]).fetchone()
+        # the all-races table's column set is not relied on beyond the three that always existed: no race count is needed on this path
+        sc = con.execute("SELECT shrunk_hazard_per_lap, avg_duration_laps, low_sample, NULL FROM fct_safety_car_hazard "
+                         "WHERE circuit_key = ? AND track_status = 'SC' AND laps_remaining = 5", [circuit]).fetchone()
+        basis = "LEGACY all-races marts: INCLUDE this race and later ones (build fct_pit_loss_asof and fct_safety_car_hazard_asof)"
     pit_loss = pl[0] if pl and pl[0] is not None else (pl[1] if pl and pl[1] is not None else None)
-    prov["pit_loss"] = "measured: circuit median" if pit_loss is not None else "FALLBACK default 22.0 s"
+    prov["pit_loss"] = f"measured: circuit median, {basis}" if pit_loss is not None else "FALLBACK default 22.0 s" + (" (no earlier stop at this circuit)" if asof else "")
     discount = pl[2] if pl and pl[2] is not None else None
     prov["neutralised_pit_discount"] = "measured" if discount is not None else "FALLBACK default 0.5 (no neutralised stops observed)"
 
-    sc = con.execute("SELECT shrunk_hazard_per_lap, avg_duration_laps, low_sample FROM fct_safety_car_hazard "
-                     "WHERE circuit_key = ? AND track_status = 'SC' AND laps_remaining = 5", [circuit]).fetchone()
     hazard = sc[0] if sc and sc[0] is not None else 0.0
     duration = sc[1] if sc and sc[1] is not None else 3.0
-    prov["sc_hazard"] = ("measured, LOW SAMPLE (shrunk toward all-circuit rate)" if sc and sc[2] else "measured") if sc else "FALLBACK 0 (no data)"
+    if not sc or sc[0] is None:
+        prov["sc_hazard"] = "FALLBACK 0 (no data" + (": nothing before this session)" if asof else ")")
+    elif sc[3] == 0:
+        prov["sc_hazard"] = f"measured: all-circuit rate, no earlier race at this circuit ({basis})"
+    else:
+        prov["sc_hazard"] = ("measured, LOW SAMPLE (shrunk toward all-circuit rate)" if sc[2] else "measured") + f", {basis}"
     prov["sc_duration"] = "measured" if sc and sc[1] is not None else "FALLBACK 3.0 laps"
 
     ctx = RaceContext(
@@ -5126,6 +5544,22 @@ LEFT JOIN {{ ref('dim_driver_session') }} d
 * **The Problem (second edition):** `python -m f1_strategy.cli --session 9002` says the session was not found, or `Need >= 2 compounds with a fitted pace model`.
 * **Why it Happens:** `9002` is a session key from the **synthetic** dataset, and an earlier version of this book told you to use it against your real warehouse. Separately, a real race needs enough clean laps on at least two compounds for the pace model to fit.
 * **The Solution:** use a real `session_key` from `dim_sessions`; the error message now lists recent race sessions. If only one compound has enough laps, lower `min_stint_laps_for_degradation` for the experiment.
+
+* **The Problem (fourth edition, found on real data):** a stop under a safety car shows 47 to 79 s of "time lost" against 25 to 30 s for a green stop, and the neutralisation discount is negative at nearly every circuit.
+* **Why it Happens:** `time_lost_seconds` compares the stop with the driver's own clean pace, but under an SC or VSC every car is 25 to 30 s slower on those laps, so the slowdown is charged to the stop.
+* **The Solution:** compare with the cars that did not stop at the same time: `time_lost_vs_field_seconds`, built from laps that *started* within `field_reference_window_seconds` of the stopper's in-lap and out-lap. Both medians of the discount ratio use it. Matching on lap *number* was the first attempt and failed for lapped cars.
+
+* **The Problem (fourth edition):** a circuit's neutralised pit-loss median is 1,900 s, or `assert_pit_lane_time_plausible` lists stops of 155 to 2,486 s.
+* **Why it Happens:** in a red-flag session the cars wait in the pit lane for up to 40 minutes and the stop is logged on exit. In the 2026 feed the red flag arrives only as a text message with no flag value, and in 2024 the cars were released 10 to 25 minutes after `TRACK CLEAR`, so the lap-level status never says RED.
+* **The Solution:** `int_track_status_periods` recognises the message and ends a red flag at the restart; `fct_pit_stops` flags a stop as `is_red_flag_stop` when its pit entry lies inside a RED period and as `is_implausible_pit_time` above `max_plausible_pit_lane_seconds`. Both are counted in `fct_pit_loss_by_circuit` and left out of every median.
+
+* **The Problem (fourth edition):** the dashboard said a driver was on a "green-flag lap" that was 27 s slower than the field, with a safety-car message a few laps earlier.
+* **Why it Happens:** the 2026 feed words a virtual safety car `VSC DEPLOYED` and `VSC ENDING`; the model matched only `VIRTUAL SAFETY CAR ...`, so the VSC produced no period.
+* **The Solution:** match both wordings (`assert_short_vsc_wording_makes_a_period` guards it on the generated data).
+
+* **The Problem (fourth edition):** the pre-race pages quote a safety-car chance or a pit loss that already contains the race being analysed.
+* **Why it Happens:** `fct_safety_car_hazard` and `fct_pit_loss_by_circuit` use every race in the warehouse, including that race and every later round.
+* **The Solution:** read `fct_safety_car_hazard_asof` and `fct_pit_loss_asof`, which see only earlier sessions. On Shanghai 2026 the difference was 33.8% against 31.8% for a safety car in 30 laps.
 
 ---
 
@@ -5640,7 +6074,7 @@ GROUP BY session_key, meeting_key, driver_number, lap_number, distance_bin
 
 #### **Task 7: Per-Lap Telemetry KPIs and the Delta Trace**
 
-**Step 1: A one-line summary of every lap.** `fct_telemetry_lap_summary` reduces each lap to the numbers an engineer looks at first: top and minimum speed, how much of the lap was full throttle or braking, the number of **braking zones** (a zone starts when the brake goes from off to on), DRS-open share and gear usage.
+**Step 1: A one-line summary of every lap.** `fct_telemetry_lap_summary` reduces each lap to the numbers an engineer looks at first: top and minimum speed, how much of the lap was full throttle or braking, the number of **braking zones** (a zone starts when the brake goes from off to on, a reading of 1 to 100), DRS-open share and gear usage.
 
 ```sql
 {# Per driver per lap telemetry KPIs: top/min speed, throttle/brake application, gear usage, DRS and braking zones.
@@ -5672,9 +6106,13 @@ SELECT
     AVG(speed) AS avg_speed_kph,
     -- a throttle above 100 (the raw feed's 104) means 'no data': it must not count as full throttle
     AVG(CASE WHEN throttle <= 100 THEN {{ f1_cast('(throttle >= 99)', 'int') }} END) AS full_throttle_fraction,
-    AVG({{ f1_cast('(brake > 0)', 'int') }}) AS braking_fraction,
-    -- a braking zone starts when brake goes from released (0) to applied (>0)
-    COUNT(CASE WHEN brake > 0 AND COALESCE(prev_brake, 0) = 0 THEN 1 END) AS braking_zone_count,
+    -- brake has the same 'no data' code as throttle: 104. It is the only value outside 0-100 in the real feed, and on real 2026 races it was 8% of
+    -- all in-lap samples (22% in a Sprint), which `brake > 0` counted as braking (race 11245: 26.5% shown against about 20% real). Unavailable
+    -- samples leave BOTH the numerator and the denominator, exactly like throttle above.
+    AVG(CASE WHEN brake <= 100 THEN {{ f1_cast('(brake > 0)', 'int') }} END) AS braking_fraction,
+    -- a braking zone starts when brake goes from released (0) to applied (1-100). A sample after an unavailable one (104) is not counted: we
+    -- cannot know it was released before, so a gap never invents a zone.
+    COUNT(CASE WHEN brake BETWEEN 1 AND 100 AND COALESCE(prev_brake, 0) = 0 THEN 1 END) AS braking_zone_count,
     AVG({{ f1_cast('(drs IN (10, 12, 14))', 'int') }}) AS drs_open_fraction,
     MAX(gear) AS max_gear,
     AVG({{ f1_cast('(gear <= 3)', 'int') }}) AS low_gear_fraction,
@@ -5682,6 +6120,8 @@ SELECT
 FROM samples
 GROUP BY session_key, meeting_key, driver_number, lap_number
 ```
+
+**A brake of 104 is not braking (fourth edition).** The brake channel has the same "no data" code as the throttle, 104, and it is the only value outside 0 to 100 in the real feed. `brake > 0` counted it as braking: race 11245 showed 26.5% braking against about 20% real, because 8% of all in-lap samples (22% in a Sprint) were 104. Unavailable samples now leave **both** the numerator and the denominator of `braking_fraction`, exactly as for the throttle, a lap with no valid brake reading has a `NULL` fraction, and a sample that follows an unavailable one never starts a braking zone, because a gap must not invent one. `assert_unavailable_brake_is_not_braking` guards it. One limit remains: `fct_telemetry_distance_trace.max_brake` still treats a non-frozen 104 as braking (5 of 350 samples on the checked lap), and fixing it means rebuilding the 83-million-row trace, so it was left out on purpose. After changing the model, pilot it on one session first: `dbt run --select fct_telemetry_lap_summary --vars '{session_keys: [<a session>]}'`, check the average `braking_fraction`, and only then run it with `--full-refresh` for the rest.
 
 **Step 2: Where does a driver lose time to the fastest lap?** `fct_lap_time_delta_trace` takes each driver's best lap and the session's fastest lap and subtracts their elapsed times at every distance bin. A positive `time_delta_seconds` means the driver is behind the reference at that point.
 
@@ -6456,7 +6896,7 @@ A tenth page, **Data coverage**, shows what the warehouse holds and flags data-h
 
 * **The warehouse is opened read-only.** DuckDB allows one writer: if dbt is running you get a clear message, not a hang.
 * **Historical data is never shown as live.** The "During race" pages are replays driven by a lap slider, and say so.
-* **Pre-race pages use only information from before the race.** The strategy simulator is calibrated from an earlier session and carries a leakage warning, because circuit pit loss and safety-car hazard in the marts include every race in the warehouse.
+* **Pre-race pages use only information from before the race.** The strategy simulator is calibrated from an earlier session, and the circuit pit loss and safety-car hazard come from the leakage-safe `fct_pit_loss_asof` and `fct_safety_car_hazard_asof`, which see only earlier sessions. The page says which basis it used; a warehouse built before those marts falls back to the all-races marts and carries a leakage warning.
 * **Every panel is tagged** measured, derived, estimated, predicted, simulated, historical or manual, and data the warehouse does not hold is shown as "not available".
 
 **The design, in three layers**
@@ -6483,7 +6923,7 @@ def connect(path: str = None):
 def stint_gantt_fig(df: pd.DataFrame, pits: pd.DataFrame = None):
     if df.empty:
         return empty("No stint data")
-    d = df.assign(length=df["last_lap"] - df["first_lap"] + 1)
+    d = with_compound_label(df).assign(length=df["last_lap"] - df["first_lap"] + 1)
     fig = go.Figure()
     for comp, g in d.groupby("tyre_compound"):
         fig.add_bar(y=g["driver"], x=g["length"], base=g["first_lap"] - 1, orientation="h", name=str(comp),
@@ -6518,7 +6958,22 @@ def need_context(con):
     return ctx
 ```
 
-**How it is tested.** `dashboards/tests/` (104 test cases in two files) runs every workspace page headlessly with Streamlit's `AppTest` against the warehouse built from the synthetic data. Each page must render without an exception; the pages must survive a session with no laps, no telemetry, or a driver who did not start; replay pages must follow the lap slider; pre-race pages must not see the race itself; and the data layer is checked against known fixture answers (season-aware points, sprint typing, served penalties, one row per incident, and so on). A missing warehouse produces a message, not a stack trace.
+**How it is tested.** `dashboards/tests/` (158 test cases in four files) runs every workspace page headlessly with Streamlit's `AppTest` against the warehouse built from the synthetic data. Each page must render without an exception; the pages must survive a session with no laps, no telemetry, or a driver who did not start; replay pages must follow the lap slider; pre-race pages must not see the race itself; and the data layer is checked against known fixture answers (season-aware points, sprint typing, served penalties, one row per incident, and so on). A missing warehouse produces a message, not a stack trace.
+
+**Saying what a number is, and is not (fourth edition).** A review of real-data screenshots produced a set of rules that the pages now follow, each with a test:
+
+* **Drivers who did not start are left out of the stint and pit-stop charts**, and a caption names them (`data.dns_drivers`: classified DNS, or no timed lap in a Race or Sprint). A practice or qualifying driver with stints but no timed lap is *not* hidden.
+* **A stop under a neutralisation shows no `time_lost_seconds`**, because the in- and out-laps are slow for everybody; the pit table shows `time_lost_vs_field_seconds` instead. The warehouse keeps the original column for the pit-loss medians. Stops longer than the plausibility cap are not drawn in the pit-duration chart, and the page says how many were left out.
+* **Restart laps never raise a slow-lap alert and are skipped by the anomaly screen.**
+* **The rolling average is a window of `window` laps**, drawn only on laps that have a clean time, so it no longer averages across a pit stop or a safety car.
+* **A retired driver gets a sentence instead of a stale projection** (`insights.retirement_note`), and the empty-fit message counts that driver's *timed* laps only.
+* **One caption says the degradation slope is fuel-corrected.** The age-0 pace is labelled `extrapolated` when the clean laps start later (`insights.pace_fit_table`).
+* **Undercut contests with a slow stop can be hidden** with a checkbox.
+* **The replay slider is "Replay lap (each car's own lap count)"**, with a help text about the leader's lap, because the race-control lap is the leader's.
+* **One label, "Unknown (not reported)"**, for `UNKNOWN`, `TEST_UNKNOWN` and missing compounds on every chart (`compound_label`).
+* **The circuit map says how much of the lap is masked** (`insights.masked_note`).
+* **Qualifying and practice corner averages use each driver's fastest complete lap** and state the basis (`corner_basis`); a race averages its representative laps.
+* **The finishing-position evaluation scores classified cars only**, against a "finish = grid" benchmark, compares retirements as a count, and builds its base rate from the same kind of session (`insights.evaluate_finishing`).
 
 > **What the tests do not cover.** A test can prove a page renders without raising an error; it cannot tell you whether the layout is readable or the colours are sensible. `docs/CHANGES.md` records fixes made after looking at the pages on real data (for example, Plotly silently switches to WebGL above about 1,000 rows, where lines can fail to draw, so the charts are forced to SVG). Open the app and judge it yourself.
 
@@ -7470,9 +7925,9 @@ make ci-test
 | `python -m pytest -q airflow/tests` | extractor (including the `written` / `skipped` / `empty` results), manifest, dbt scope builder, dbt runner, GCS loader, radio transcriber, BigQuery loader tests pass |
 | `python -m pytest -q dbt_f1_transformations/ci/tests` | the truncation guard's own tests pass (third edition) |
 | `python -m pytest -q analytics/tests` | strategy simulator tests pass |
-| `dbt seed` then `dbt build --target ci` | every model and test passes (143 nodes; the one expected warning is `assert_race_results_have_laps`) |
+| `dbt seed` then `dbt build --target ci` | every model and test passes (174 nodes; the one expected warning is `assert_race_results_have_laps`) |
 | `make scoped-check` | the truncation guard passes and `scoped_equivalence_check.py` reports `ALL CHECKS PASSED` (third edition) |
-| `python -m pytest -q dashboards/tests` | every dashboard page renders (104 tests) |
+| `python -m pytest -q dashboards/tests` | every dashboard page renders (158 tests) |
 
 Other targets: `make dashboard` (the Streamlit app), `make strategy SESSION=<a real key>`, `make semantic-validate` (MetricFlow, Chapter 9) and `make bq-emulator-test` (Chapter 10). If `make` is not installed (common in Git Bash on Windows), the commands in the `Makefile` can be typed directly; just remember that DuckDB needs `F:/...` style paths, not `/f/...`. **Do not skip the first step quietly:** the fixtures are produced by `python dbt_f1_transformations/ci/generate_fixtures.py .ci_raw/raw`, and if that step is missed the build runs on whatever data and database file are already there (see the third-edition pitfall below). When in doubt, `rm -rf .ci_raw` first.
 
@@ -7923,6 +8378,13 @@ dbt build
 | A scoped run deletes a session's rows and loads none | its raw files are gone; the pre-delete made the table match | 7 |
 | `docker compose exec ... /opt/...: No such file` in Git Bash | Git Bash rewrote the path; use `MSYS_NO_PATHCONV=1` | 8 |
 | Scoped run takes about 20 minutes in Docker | slow file access through the bind mount, plus a re-scan of the raw files | 8 |
+| A neutralised stop shows 47 to 79 s of time lost, or a negative discount ratio | measured against the driver's own pace while the whole field is slow; use `time_lost_vs_field_seconds` | 6 |
+| A circuit's pit-loss median is hundreds or thousands of seconds | red-flag stops (the car waits in the pit lane) in the median; `is_red_flag_stop` and `is_implausible_pit_time` keep them out | 6 |
+| A VSC or red flag gives no period and laps read as green while the field is slow | the 2026 feed words the VSC `VSC DEPLOYED` and sends the red flag as a message with no flag value | 6 |
+| A pre-race number already contains the race | the all-races marts include it; read `fct_safety_car_hazard_asof` and `fct_pit_loss_asof` | 6, 9 |
+| `braking_fraction` is far higher than expected | a brake of 104 is "no data", not braking | 7 |
+| `fresh_tyre_pace_seconds` looks faster than any lap in the stint | it is the fitted line at tyre age 0, an extrapolation when `is_fresh_pace_extrapolated` | 6 |
+| Pit lane times are `NULL` for files extracted after the rename | OpenF1 renamed `pit_duration` to `lane_duration`; `stg_pit` reads both | 5 |
 
 ---
 
@@ -7984,7 +8446,7 @@ f1_data_project/
 │   │   │   ├── analytics/      fct_*.sql, dim_session_corners.sql
 │   │   │   └── schema.yml
 │   │   └── semantic/           semantic_models.yml, metrics.yml, time_spine.yml
-│   ├── tests/                  singular tests; generic/unique_combination_of_columns.sql, not_null_in_scope.sql
+│   ├── tests/                  51 singular tests; generic/unique_combination_of_columns.sql, not_null_in_scope.sql
 │   └── ci/
 │       ├── generate_fixtures.py                    the synthetic OpenF1 dataset
 │       ├── check_scoped_views.py                   truncation guard: no table may read scoped data
@@ -8012,7 +8474,7 @@ f1_data_project/
 | `car_data` | Speed, rpm, gear, throttle, brake, DRS | All sessions (per driver, chunked) |
 | `location` | x, y, z position on track | All sessions (per driver, chunked) |
 | `laps` | Lap and sector times | All sessions |
-| `pit` | Pit stops | All sessions |
+| `pit` | Pit stops (`lane_duration`, formerly `pit_duration`, and `stop_duration`) | All sessions |
 | `stints` | Tyre stints | All sessions |
 | `position` | Race positions over time | All sessions |
 | `weather` | Air and track conditions | All sessions |
@@ -8061,7 +8523,11 @@ f1_data_project/
 * **Normalisation:** rescaling measurements to a common reference, such as rescaling every lap to the same track length.
 * **Optimizer barrier:** a construct such as `OFFSET 0` that stops a query optimizer from rewriting across it.
 * **Portable SQL:** SQL written (here through macros) so one project runs on more than one engine.
-* **Representative lap:** a clean, comparable lap: not the first, an in-lap or out-lap, nor under yellow, safety car or red flag, and not a slow outlier.
+* **As-of (leakage-safe) mart:** a table keyed by the session it describes (`as_of_session_key`) and built only from sessions that started before it, so a number that claims to be known before a race does not contain that race.
+* **Field-relative time lost:** the cost of a pit stop measured against the median lap of the other cars running at the same time, which stays meaningful under a safety car.
+* **Red-flag stop:** a pit stop during a red flag, where the car waits in the pit lane; kept in `fct_pit_stops` and left out of every pit-loss median.
+* **Restart lap:** one of the laps right after a neutralisation ends (`restart_laps_excluded`, default 2); still green, but never a clean or representative lap.
+* **Representative lap:** a clean, comparable lap: not the first, an in-lap, out-lap or restart lap, nor under yellow, safety car or red flag, and not a slow outlier.
 * **Opt-in session build:** telemetry built only for chosen sessions, so a failure loses one small build, not the whole run. Since the third edition it is driven by the `session_keys` scope (`telemetry_only_sessions` is the old name).
 * **Equivalence check:** rebuilding one session through the scoped path and comparing every table with a fresh full build; it also checks that other sessions are untouched.
 * **Replace-by-session:** delete a session's rows and insert the new ones, so a re-run refreshes the session with no duplicates and no stale rows.
