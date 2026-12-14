@@ -68,7 +68,7 @@ vars:
   bq_incremental_strategy: insert_overwrite   # use 'merge' where scripting (insert_overwrite) is unavailable
   export_data: false
   # Build the radio transcript models. Leave false until radio_transcripts_*_extracted.parquet files exist.
-  enable_radio_transcripts: false
+  enable_radio_transcripts: true
 
 models:
   dbt_f1_transformations:
