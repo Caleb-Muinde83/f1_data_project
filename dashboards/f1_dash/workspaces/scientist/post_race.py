@@ -1,5 +1,4 @@
 """Race Data Scientist / Post-race: how good were the models, and could a different strategy have helped?"""
-import pandas as pd
 import streamlit as st
 from ... import charts, data, insights
 from ...components import plot, header, kpis, simulator
@@ -18,23 +17,26 @@ def render(con):
     sk = ctx.session_key
     t1, t2, t3, t4 = st.tabs(["Finishing-position model", "Lap-time model", "Safety car", "Strategy counterfactual"])
     with t1:
-        panel("Predicted vs actual finishing position", "predicted", source="grid base rate trained on earlier races only (ML-05 baseline)")
+        panel("Predicted vs actual finishing position", "predicted", source="grid base rate trained on earlier sessions of the same kind only (ML-05 baseline)",
+              note="Scored on cars that were CLASSIFIED only: the base rate's expected finish is conditional on finishing, so a retirement has no 'finish' to compare it with. "
+                   "Retirements are compared as a count instead. The benchmark is 'finish where you started'.")
         grid, res = data.starting_grid(con, sk), data.results(con, sk)
-        hist = data.grid_finish_history(con, ctx.start_time)
-        rows = []
-        for r in grid.itertuples():
-            dist = insights.grid_baseline(hist, int(r.grid), 1)
-            act = res.loc[res.driver == r.driver, "pos"]
-            if not dist.empty and not act.empty and pd.notna(act.iloc[0]):
-                rows.append({"driver": r.driver, "predicted": insights.expected_finish(dist), "actual": float(act.iloc[0]), "n": int(dist.n.iloc[0])})
-        ev = pd.DataFrame(rows)
+        hist = data.grid_finish_history(con, ctx.start_time, ctx.session_type)
+        out = insights.evaluate_finishing(grid, res, hist, 1)
+        ev = out["rows"]
         if ev.empty:
-            st.info("No earlier races with grid positions to train the baseline on, so there is nothing to evaluate yet (see Data coverage > Data health).")
+            st.info(f"No earlier {ctx.session_type}s with grid positions to train the baseline on, so there is nothing to evaluate yet (see Data coverage > Data health).")
+        elif out["scored"].empty:
+            st.info("No classified car in this session had a grid slot to score.")
         else:
-            m = insights.error_metrics(ev.actual, ev.predicted)
-            kpis.kpi_row([("MAE", f"{m['mae']:.2f}", "places"), ("RMSE", f"{m['rmse']:.2f}", "places"), ("Bias", f"{m['bias']:+.2f}", "actual - predicted"), ("Drivers", str(m["n"]), "evaluated")])
-            plot.show(charts.predicted_vs_actual_fig(ev, "predicted", "actual", "Predicted finish", "Actual finish"), st)
-            st.caption("Predictions use only races that started before this one, but a handful of races is not enough to claim a model is good or bad.")
+            m, nv = out["model"], out["naive"]
+            kpis.kpi_row([("MAE", f"{m['mae']:.2f}", f"places; finish = grid: {nv['mae']:.2f}"), ("RMSE", f"{m['rmse']:.2f}", f"places; finish = grid: {nv['rmse']:.2f}"),
+                          ("Bias", f"{m['bias']:+.2f}", "actual - predicted"), ("Cars scored", str(m["n"]), f"{out['excluded']} not classified"),
+                          ("Retirements", f"{out['dnf_actual']}", f"base rate expected {out['dnf_expected']:.1f}")])
+            plot.show(charts.predicted_vs_actual_fig(out["scored"], "predicted", "actual", "Predicted finish", "Actual finish"), st)
+            verdict = "no better than" if m["mae"] >= nv["mae"] else "closer than"
+            st.caption(f"On this race the base rate is {verdict} simply predicting that every car finishes where it started (MAE {m['mae']:.2f} against {nv['mae']:.2f}). "
+                       "Predictions use only sessions that started before this one, but one race of ~20 cars is not enough to call a model good or bad.")
     with t2:
         panel("Lap-time model residuals", "derived", source="fct_compound_pace_model vs fct_lap_performance",
               note="IN-SAMPLE: the dbt model is fitted on this same race, so errors here are optimistic. Use it to find where a straight line fails.")

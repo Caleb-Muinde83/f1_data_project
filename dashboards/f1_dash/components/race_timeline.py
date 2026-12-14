@@ -22,4 +22,8 @@ def replay_controls(total_laps: int, key: str, events=None):
         st.session_state[f"{key}_events"] = labels
         st.selectbox("Jump to event", ["(choose an event)"] + list(labels), key=f"{key}_jump",
                      on_change=_jump, args=(key, f"{key}_jump", f"{key}_events"))
-    return st.slider("Race lap", 1, total, key=key)
+    # Lap number is each car's OWN lap count (lap 40 = every driver's 40th lap), the axis every table and chart here uses. It is not the leader's lap:
+    # a lapped car is on a lower lap than the leader at the same moment, and race-control events carry the leader's lap, so the two can differ by one or two.
+    return st.slider("Replay lap (each car's own lap count)", 1, total, key=key,
+                     help="Lap N shows every driver's lap N, with positions and gaps measured at the end of it. Neutralisations and penalties are placed on the leader's "
+                          "lap, so for a lapped car they can sit a lap or two away from where that car was on track.")

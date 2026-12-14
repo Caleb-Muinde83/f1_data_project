@@ -56,6 +56,8 @@ models:
           - accepted_values:
               arguments: {values: ['SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET', 'UNKNOWN', 'TEST_UNKNOWN']}
               config: {severity: warn}
+      - name: is_restart_lap
+        description: "One of the var restart_laps_excluded laps after a neutralisation ended for this driver; GREEN but never representative."
       - name: fuel_corrected_lap_time_seconds
         description: "ASSUMPTION-DRIVEN: lap time minus var fuel_effect_seconds_per_lap x laps remaining. Race/Sprint only."
 
@@ -89,6 +91,14 @@ models:
     data_tests:
       - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, stop_number]}}
     columns:
+      - name: time_lost_vs_field_seconds
+        description: "(in-lap + out-lap) minus the median lap time of the other cars' laps that started within var field_reference_window_seconds of the stopper's in-lap and out-lap start. The cost of the stop under an SC/VSC, where time_lost_seconds (against the stopper's own pace) is inflated by the field-wide slowdown. NULL on lap 1 or with fewer than var min_field_cars_for_reference reference cars."
+      - name: is_red_flag_stop
+        description: "TRUE when the in-lap or out-lap ran under a red flag: the car waited in the pit lane, so lane time and time_lost are not the cost of a stop."
+        data_tests: [not_null]
+      - name: is_implausible_pit_time
+        description: "TRUE when pit_lane_time_seconds exceeds var max_plausible_pit_lane_seconds (red flag, car parked in the pit lane, bad data). Kept in the table, never in a median."
+        data_tests: [not_null]
       - name: pit_lane_time_seconds
         description: "Pit entry to exit as reported by OpenF1 (lane_duration; the legacy pit_duration field is used only for files written before the rename). NOT stationary time."
         data_tests: [not_null]
@@ -192,15 +202,34 @@ models:
     description: "Team radio recording metadata (no transcription)."
 
   - name: fct_compound_pace_model
-    description: "Per driver per compound: fresh-tyre pace, degradation slope and r-squared from clean fuel-corrected laps. Input to the strategy simulator."
+    description: "Per driver per compound: pace at tyre age 0, degradation slope and r-squared from clean fuel-corrected laps. Input to the strategy simulator. UNKNOWN compounds are not fitted."
     data_tests:
       - unique_combination_of_columns: {arguments: {combination_of_columns: [session_key, driver_number, tyre_compound]}}
+    columns:
+      - name: fresh_tyre_pace_seconds
+        description: "The fitted line at tyre age 0. An extrapolation when is_fresh_pace_extrapolated."
+      - name: is_fresh_pace_extrapolated
+        description: "TRUE when the first clean lap of the fit is older than var fresh_pace_extrapolation_tolerance_laps: the age-0 pace lies outside the observed ages."
+        data_tests: [not_null]
+      - name: pace_at_first_observed_age_seconds
+        description: "The fitted line at min_tyre_age: the pace the fit actually saw, not extrapolated."
+      - name: tyre_compound
+        data_tests:
+          - accepted_values: {arguments: {values: ['SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET']}}
 
   - name: fct_pit_loss_by_circuit
-    description: "Typical pit stop cost per circuit, split into green-flag and neutralised stops."
+    description: "Typical pit stop cost per circuit, split into green-flag and neutralised (SC/VSC) stops. The neutralised median is measured against the cars that stayed out (time_lost_vs_field_seconds). Red-flag stops and stops longer than var max_plausible_pit_lane_seconds are counted but never enter a median."
     columns:
       - name: circuit_key
         data_tests: [unique, not_null]
+      - name: median_green_time_lost_vs_field_seconds
+        description: "Median time lost by a green-flag stop against the cars running at the same time (time_lost_vs_field_seconds): the like-for-like denominator of neutralisation_discount_ratio."
+      - name: red_flag_stops
+        description: "Stops whose in-lap or out-lap ran under a red flag: left out of every median."
+        data_tests: [not_null]
+      - name: excluded_long_stops
+        description: "Stops with a pit-lane time above var max_plausible_pit_lane_seconds: left out of every median."
+        data_tests: [not_null]
 
   - name: fct_pit_loss_asof
     description: "Leakage-safe pit stop cost: one row per Race/Sprint session (as_of_session_key), from stops at its circuit in sessions that started BEFORE it. Use this, not fct_pit_loss_by_circuit, for anything that claims to be known before or during a race. No row when no earlier stop exists at the circuit."
@@ -216,6 +245,9 @@ models:
       - name: strategy_type
         data_tests:
           - accepted_values: {arguments: {values: ['UNDERCUT', 'OVERCUT', 'SAME_LAP']}}
+      - name: any_slow_stop
+        description: "TRUE when either car's stop was a slow stop (fct_pit_stops.is_slow_stop): the stop, not the strategy, decided the outcome."
+        data_tests: [not_null]
 
   - name: fct_safety_car_events
     description: "SC / VSC / red periods in Race sessions with the race laps they covered."

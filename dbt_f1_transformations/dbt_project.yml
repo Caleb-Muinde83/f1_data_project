@@ -28,7 +28,12 @@ vars:
   drs_range_seconds: 1.0            # within this gap to the car ahead => "in DRS range"
   dirty_air_seconds: 2.0            # within this gap => aerodynamic wake effects likely
   slow_stop_margin_seconds: 3.0     # pit lane time above session median + margin => slow stop
+  min_field_cars_for_reference: 3        # a stop's cost against the field needs this many reference laps (other cars, not in/out laps) for each of its two laps
+  field_reference_window_seconds: 45     # reference laps = laps of other cars that STARTED within this many seconds of the stopper's in-lap / out-lap start
+  max_plausible_pit_lane_seconds: 180   # a stop longer than this (red flag, car parked in the pit lane) is kept but never enters a pit-loss median
+  restart_laps_excluded: 2          # laps after a neutralisation that are kept out of the clean/representative laps (0 = off)
   min_stint_laps_for_degradation: 5 # regression needs at least this many representative laps
+  fresh_pace_extrapolation_tolerance_laps: 3   # a compound fit whose first clean lap is older than this has an EXTRAPOLATED 'fresh tyre pace'
   distance_bin_metres: 10           # resolution of the distance-domain telemetry trace
   telemetry_max_unknown_lap_seconds: 200   # telemetry window for a lap whose duration OpenF1 omits
   telemetry_lap_tolerance_seconds: 2       # grace after lap_start + lap_duration before a sample stops belonging to the lap

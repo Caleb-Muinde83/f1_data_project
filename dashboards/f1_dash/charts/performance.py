@@ -2,7 +2,7 @@
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-from ._common import COMPOUND_COLOURS, driver_colour_map, empty, lacks
+from ._common import COMPOUND_COLOURS, driver_colour_map, empty, lacks, with_compound_label
 
 
 def race_trace_fig(df: pd.DataFrame):
@@ -20,6 +20,7 @@ def lap_scatter_fig(df: pd.DataFrame, representative_only: bool = True, fuel_cor
     y = "fuel_corrected_lap_time_seconds" if fuel_corrected and d["fuel_corrected_lap_time_seconds"].notna().any() else "lap_time_seconds"
     if d.empty:
         return empty("No representative laps")
+    d = with_compound_label(d)
     # Colour is the tyre compound; the driver is in the hover text (22 drivers cannot be told apart by marker symbol: plotly reuses about ten symbols).
     return px.scatter(d, x="lap_number", y=y, color="tyre_compound", hover_name="driver", color_discrete_map=COMPOUND_COLOURS,
                       labels={"lap_number": "Lap", y: "Fuel-corrected lap time (s)" if y == "fuel_corrected_lap_time_seconds" else "Lap time (s)"})
@@ -28,11 +29,11 @@ def lap_scatter_fig(df: pd.DataFrame, representative_only: bool = True, fuel_cor
 def degradation_fig(df: pd.DataFrame):
     if lacks(df, "degradation_seconds_per_lap"):
         return empty("Not enough clean laps to estimate degradation")
-    d = df[df["degradation_seconds_per_lap"].notna()]
+    d = with_compound_label(df[df["degradation_seconds_per_lap"].notna()])
     if d.empty:
         return empty("Not enough clean laps to estimate degradation")
     return px.bar(d, x="driver", y="degradation_seconds_per_lap", color="tyre_compound", barmode="group",
-                  color_discrete_map=COMPOUND_COLOURS, labels={"degradation_seconds_per_lap": "Degradation (s per lap of tyre age)"})
+                  color_discrete_map=COMPOUND_COLOURS, labels={"degradation_seconds_per_lap": "Degradation (s per lap of tyre age, fuel-corrected)"})
 
 
 def points_fig(df: pd.DataFrame):
@@ -67,21 +68,24 @@ def gap_evolution_fig(df: pd.DataFrame, drivers):
 
 
 def pace_rolling_fig(df: pd.DataFrame, drivers, window: int = 3):
-    """Lap time with a rolling average, clean laps only."""
+    """Lap time with a rolling average, clean laps only. The window is `window` LAPS, not `window` rows: the representative laps of a driver have holes
+    (pit laps, safety car, restart laps), and a row-based window reaches across a hole and averages a lap with laps from before the stop. The average is
+    taken on the full lap axis, so a missing lap simply does not count, and it is drawn only on laps that have a clean lap themselves (the line breaks
+    at every hole instead of being bridged by a straight segment)."""
     if lacks(df, "driver", "is_representative_lap", "lap_time_seconds"):
         return empty("No representative laps for these drivers")
     d = df[df["driver"].isin(drivers) & df["is_representative_lap"] & df["lap_time_seconds"].notna()].sort_values(["driver", "lap_number"])
     if d.empty:
         return empty("No representative laps for these drivers")
-    d = d.assign(rolling=d.groupby("driver")["lap_time_seconds"].transform(lambda s: s.rolling(window, min_periods=1).mean()))
     fig = go.Figure()
     cmap = driver_colour_map(d["driver"].unique())
     for drv, g in d.groupby("driver"):
         colour = cmap[drv]
-        # Laps that are missing (safety car, pit laps) must break the line instead of being bridged by a straight segment.
-        full = pd.DataFrame({"lap_number": range(int(g["lap_number"].min()), int(g["lap_number"].max()) + 1)}).merge(g[["lap_number", "rolling"]], on="lap_number", how="left")
+        axis = pd.RangeIndex(int(g["lap_number"].min()), int(g["lap_number"].max()) + 1, name="lap_number")
+        y = g.drop_duplicates("lap_number").set_index("lap_number")["lap_time_seconds"].reindex(axis)         # NaN on every lap that has no clean time
+        rolling = y.rolling(window, min_periods=1).mean().where(y.notna())                                    # lap-based window, drawn only where this lap is clean
         fig.add_scatter(x=g["lap_number"], y=g["lap_time_seconds"], mode="markers", name=f"{drv} lap", marker_color=colour, opacity=0.5)
-        fig.add_scatter(x=full["lap_number"], y=full["rolling"], mode="lines", name=f"{drv} rolling {window}", line={"color": colour, "width": 3}, connectgaps=False)
+        fig.add_scatter(x=list(axis), y=list(rolling), mode="lines", name=f"{drv} rolling {window} laps", line={"color": colour, "width": 3}, connectgaps=False)
     fig.update_layout(xaxis_title="Lap", yaxis_title="Lap time (s)")
     fig.update_xaxes(dtick=1)
     return fig

@@ -10,8 +10,11 @@ models:
     columns:
       - name: lap_start_ts
         description: "Lap start time (OpenF1 date_start). The alignment key for all time-based joins."
+      - name: is_restart_lap
+        description: "One of the var restart_laps_excluded laps after this driver's last neutralised lap (SC/VSC/red). Still GREEN, but not a clean or representative lap."
+        data_tests: [not_null]
       - name: is_representative_lap
-        description: "Clean timed lap within var representative_lap_threshold x the driver's median clean lap."
+        description: "Clean timed lap within var representative_lap_threshold x the driver's median clean lap, not an in/out/first/restart lap and not under a flag."
 
   - name: int_track_status_periods
     description: "SC / VSC / Red periods rebuilt from race control messages (approximate end for SC; see model header)."

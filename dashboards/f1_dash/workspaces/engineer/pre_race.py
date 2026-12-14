@@ -52,10 +52,13 @@ def render(con):
             st.caption("No baseline: this weekend has no earlier session in the warehouse.")
         else:
             panel("Circuit map coloured by speed", "measured", source="GPS + speed of the focus driver's fastest lap")
-            plot.show(charts.circuit_map_fig(telemetry.reference_trace(con, base_sk, ctx.driver), _corners_xy(con, base_sk)), st)
+            ref = telemetry.reference_trace(con, base_sk, ctx.driver)
+            plot.show(charts.circuit_map_fig(ref, _corners_xy(con, base_sk)), st)
+            telemetry.note_masked(ref, f"{ctx.acronym(ctx.driver)}'s fastest lap")
             panel("Detected corners", "estimated", source="dim_session_corners / fct_corner_performance",
                   note="Corners are DETECTED from telemetry (OpenF1 provides no corner definitions): numbers are not official turn numbers.")
             cn = data.corners(con, base_sk)
+            telemetry.note_corner_basis(cn)
             sel = pick.drivers(ctx, cn, "eng_pre_corner")
             plot.show(charts.corner_fig(insights.field_median_corners(cn, sel)), st)
             st.dataframe(cn[cn["driver"].isin(sel)] if not cn.empty else cn, width="stretch", hide_index=True)
@@ -70,7 +73,10 @@ def render(con):
             shown = cp[insights.usable_pace_fits(cp)] if only else cp
             if only:
                 st.caption(f"{len(cp) - len(shown)} of {len(cp)} fits hidden: practice and qualifying mix push, cool-down and in/out laps, which breaks a straight-line fit.")
-            st.dataframe(shown.drop(columns=["session_key"]), width="stretch", hide_index=True)
+            st.dataframe(insights.pace_fit_table(shown), width="stretch", hide_index=True)
+            if "is_fresh_pace_extrapolated" in shown and shown["is_fresh_pace_extrapolated"].any():
+                st.caption("'pace_at_age_0_s' is the fitted line read at tyre age 0. Where it says 'extrapolated' the clean laps start at a later age, so that number lies beyond "
+                           "the data; 'pace_at_first_observed_age_s' is the line where the data begins.")
         header.not_available("Tyre temperatures, pressures, graining and blistering", "OpenF1 exposes tyre compound and age only, not per-wheel temperatures or pressures.")
     with t_weather:
         panel("Weather and track temperature", "measured", source="fct_weather_impact (per lap)")

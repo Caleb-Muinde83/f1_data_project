@@ -33,3 +33,22 @@ def note_missing(a, b, label_a, label_b):
     for df, lbl in ((a, label_a), (b, label_b)):
         if df.empty:
             st.caption(f"No telemetry for {lbl.split(' L')[0]} in this session (telemetry is only stored for some drivers/laps), so only one trace is shown.")
+
+
+def note_masked(trace: pd.DataFrame, label: str):
+    """Under a map or an overlay: how much of the lap is masked (frozen or unavailable readings). Silent when nothing is masked."""
+    from .. import insights
+    msg = insights.masked_note(trace, label)
+    if msg:
+        st.caption(msg)
+
+
+def note_corner_basis(corners: pd.DataFrame):
+    """Say what the per-corner numbers are averages OF: every representative lap in a race, but each driver's fastest lap in qualifying and practice."""
+    if corners is None or corners.empty or "corner_basis" not in corners:
+        return
+    if corners["corner_basis"].iloc[0] == "fastest lap":
+        st.caption("Qualifying and practice: each driver's value is from their FASTEST complete lap, not an average over every lap (those sessions mix push laps with out-, "
+                   "in- and cool-down laps). A driver with no complete lap of telemetry has no value.")
+    else:
+        st.caption("Each driver's value is the average over their representative, complete laps in this session.")

@@ -77,7 +77,7 @@ Load raw data with `scripts/load_raw_to_bigquery.py`, then `dbt build --target b
 | `fastest_lap_bonus_last_year` | 2024 | fastest-lap point | bonus removed from 2025 |
 
 ## Known approximations
-* SC periods end when "in this lap" is issued; restart effects are not modelled.
+* SC periods end when "in this lap" is issued. The `restart_laps_excluded` (default 2) laps after a neutralisation are flagged `is_restart_lap`: they stay GREEN but are never clean or representative laps.
 * `time_lost_seconds` (pit) = in-lap + out-lap - 2 x median clean lap; includes out-lap traffic; not meaningful under SC/VSC. `pit_lane_time_seconds` is entry-to-exit, **not** stationary time.
 * Points use the current Race/Sprint scales only; post-race penalties are not applied. `fct_penalties` parses race-control wording and leaves unparsed fields NULL.
 * "Probable pit-cycle pass" = either driver pitted within 90 s of the pass.

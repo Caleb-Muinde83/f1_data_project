@@ -1,13 +1,13 @@
 """Tyre and pit strategy charts."""
 import pandas as pd
 import plotly.graph_objects as go
-from ._common import COMPOUND_COLOURS, empty, lacks
+from ._common import COMPOUND_COLOURS, empty, lacks, with_compound_label
 
 
 def stint_gantt_fig(df: pd.DataFrame, pits: pd.DataFrame = None):
     if df.empty:
         return empty("No stint data")
-    d = df.assign(length=df["last_lap"] - df["first_lap"] + 1)
+    d = with_compound_label(df).assign(length=df["last_lap"] - df["first_lap"] + 1)
     fig = go.Figure()
     for comp, g in d.groupby("tyre_compound"):
         fig.add_bar(y=g["driver"], x=g["length"], base=g["first_lap"] - 1, orientation="h", name=str(comp),
@@ -36,6 +36,11 @@ def strategy_fig(rows: list):
 def pit_duration_fig(df: pd.DataFrame):
     if lacks(df, "driver", "stop_number", "pit_lane_time_seconds", "is_slow_stop"):
         return empty("No pit stops")
+    # a stop of 20-40 minutes (the race was red-flagged and the car waited in the pit lane) would flatten every other bar to nothing: it is not drawn, the page says how many
+    if "is_implausible_pit_time" in df:
+        df = df[~df["is_implausible_pit_time"].fillna(False).astype(bool)]
+        if df.empty:
+            return empty("No pit stops (the only stops were red-flag stops)")
     fig = go.Figure()
     slow = df["is_slow_stop"].fillna(False).astype(bool)
     label = df["driver"] + " #" + df["stop_number"].astype(str)

@@ -23,14 +23,18 @@ def render(con):
 
     panel("Remaining stint pace projection", "predicted", source="line fitted on the current stint's clean laps up to this lap (replay-safe)",
           note="A straight-line extrapolation with a ~90% residual interval. It will miss a tyre cliff.")
-    fit = insights.fit_stint_degradation(laps, ctx.driver, lap, horizon=min(15, max(total - lap, 1)))
+    gone = insights.retirement_note(data.results(con, ctx.session_key), ctx.acronym(ctx.driver), lap)
+    fit = None if gone else insights.fit_stint_degradation(laps, ctx.driver, lap, horizon=min(15, max(total - lap, 1)))
     if fit:
         n_loss = insights.laps_until_loss(fit, 1.0)
         kpis.kpi_row([("Compound", fit["compound"], f"{fit['n']} clean laps in fit"), ("Degradation", f"{fit['slope']:+.3f} s/lap", "fitted slope"),
                       ("Residual sigma", f"{fit['sigma']:.2f} s", "lap-to-lap scatter"), ("Laps to +1.0 s", str(n_loss) if n_loss else "n/a", "from fitted start pace")])
-    plot.show(charts.degradation_projection_fig(fit), st)
-    if not fit:
-        st.caption(insights.fit_diagnostics(laps, ctx.driver, lap))
+    if gone:
+        st.info(gone)
+    else:
+        plot.show(charts.degradation_projection_fig(fit), st)
+        if not fit:
+            st.caption(insights.fit_diagnostics(laps, ctx.driver, lap))
 
     c1, c2 = st.columns(2)
     with c1:

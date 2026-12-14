@@ -52,11 +52,14 @@ def render(con):
     st.dataframe(fl, width="stretch", hide_index=True)
     panel("Sector strengths", "derived", note="Best clean sector per driver relative to the session best. Drivers without a lap within 107% of the best are hidden; colours clip at 1.5 s.")
     plot.show(charts.sector_heatmap_fig(data.lap_table(con, sk)), st)
-    panel("Long-run tyre pace", "estimated", source="fct_compound_pace_model")
+    panel("Long-run tyre pace", "estimated", source="fct_compound_pace_model", note="Fitted line of fuel-corrected lap time against tyre age, one row per driver and named compound.")
     cp = data.compound_pace(con, [sk])
     if cp.empty:
         st.caption("Not enough clean laps per compound to fit a pace model.")
     else:
         good = cp[insights.usable_pace_fits(cp)]
         st.caption(f"{len(cp) - len(good)} of {len(cp)} fits hidden as unusable (too few clean laps, pace far off the session's best, or an implausible slope).")
-        st.dataframe(good.drop(columns=["session_key"]), width="stretch", hide_index=True) if not good.empty else st.caption("No usable fits in this session.")
+        st.dataframe(insights.pace_fit_table(good), width="stretch", hide_index=True) if not good.empty else st.caption("No usable fits in this session.")
+        if not good.empty and good["is_fresh_pace_extrapolated"].any():
+            st.caption("'pace_at_age_0_s' is the fitted line read at tyre age 0. Where it says 'extrapolated', the clean laps only start at a later tyre age (a used set), so that number "
+                       "is a guess beyond the data: compare 'pace_at_first_observed_age_s' instead.")

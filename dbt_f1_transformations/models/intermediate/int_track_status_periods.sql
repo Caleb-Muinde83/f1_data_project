@@ -5,6 +5,8 @@
   next event of the same stream (or at the session end if no closing message exists).
     SC  : starts 'SAFETY CAR DEPLOYED',          ends 'SAFETY CAR IN THIS LAP'
     VSC : starts 'VIRTUAL SAFETY CAR DEPLOYED',  ends 'VIRTUAL SAFETY CAR ENDING'
+          (the 2026 feed words it 'VSC DEPLOYED' / 'VSC ENDING': Montreal 2026 had three VSCs that produced no period at all under the long wording,
+           so every car looked to be on a green-flag lap while the field ran 27 s slower; both wordings are matched)
     RED : starts on a track-wide RED flag,       ends on the next track-wide GREEN/CLEAR flag
   SUPERSEDING: a VSC that is upgraded to a Safety Car (or a red flag), or an SC followed by a red flag, ends when the MORE SEVERE period starts. Real
   data (2024 Shanghai): 'VIRTUAL SAFETY CAR DEPLOYED', then 'SAFETY CAR DEPLOYED' 4 minutes later and no 'VIRTUAL SAFETY CAR ENDING' at all.
@@ -20,26 +22,42 @@ classified AS (
         session_key,
         race_control_timestamp AS ts,
         CASE
-            WHEN upper(message) LIKE 'VIRTUAL SAFETY CAR%' THEN 'VSC'
+            WHEN upper(message) LIKE 'VIRTUAL SAFETY CAR%' OR upper(message) LIKE 'VSC %' THEN 'VSC'
             WHEN upper(message) LIKE 'SAFETY CAR%' THEN 'SC'
-            WHEN upper(flag) = 'RED' AND coalesce(upper(scope), 'TRACK') = 'TRACK' THEN 'RED'
+            -- 2026 feed: 'RED FLAG - RACE SUSPENDED' arrives with NO flag value (2023-2025: flag = 'RED'), so the message is matched too
+            WHEN (upper(flag) = 'RED' OR upper(message) LIKE 'RED FLAG%') AND coalesce(upper(scope), 'TRACK') = 'TRACK' THEN 'RED'
+            -- the restart after a red flag: 'SESSION STARTED' (category SessionStatus). A 'TRACK CLEAR' arrives a couple of minutes INTO the suspension (2026: 13:08 for a 13:05
+            -- red flag that resumed at 13:33), so a green/clear track flag alone closes the period 25 minutes too early
+            WHEN upper(message) = 'SESSION STARTED' THEN 'RED'
             WHEN upper(flag) IN ('GREEN', 'CLEAR') AND coalesce(upper(scope), 'TRACK') = 'TRACK' THEN 'RED'
         END AS track_status,
+        (upper(message) = 'SESSION STARTED') AS is_resume,
         CASE
             WHEN upper(message) LIKE '%DEPLOYED%' THEN TRUE
-            WHEN upper(flag) = 'RED' THEN TRUE
+            WHEN upper(flag) = 'RED' OR upper(message) LIKE 'RED FLAG%' THEN TRUE
             ELSE FALSE
         END AS is_start
     FROM rc
     WHERE race_control_timestamp IS NOT NULL
 ),
 
+streams_raw AS (
+    SELECT
+        *,
+        MIN(CASE WHEN is_resume THEN ts END) OVER (PARTITION BY session_key, track_status ORDER BY ts ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING) AS next_resume_ts,
+        MIN(CASE WHEN is_start THEN ts END) OVER (PARTITION BY session_key, track_status ORDER BY ts ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING) AS next_start_ts,
+        LEAD(ts) OVER (PARTITION BY session_key, track_status ORDER BY ts) AS next_event_ts
+    FROM classified
+    WHERE track_status IS NOT NULL
+),
+
 streams AS (
     SELECT
         *,
-        LEAD(ts) OVER (PARTITION BY session_key, track_status ORDER BY ts) AS next_ts
-    FROM classified
-    WHERE track_status IS NOT NULL
+        -- a red flag ends at the next restart ('SESSION STARTED') when that restart comes BEFORE the next red flag begins; otherwise at the next green/clear track flag as before.
+        -- (A restart that belongs to a later stoppage must not stretch an earlier, already cleared one over the gap between them.) SC and VSC have no restart event.
+        CASE WHEN next_resume_ts IS NOT NULL AND (next_start_ts IS NULL OR next_resume_ts < next_start_ts) THEN next_resume_ts ELSE next_event_ts END AS next_ts
+    FROM streams_raw
 ),
 
 starts AS (

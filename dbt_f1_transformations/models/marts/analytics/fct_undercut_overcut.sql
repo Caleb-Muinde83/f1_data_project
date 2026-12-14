@@ -7,9 +7,11 @@
   Limits: pairs only if adjacent before the first stop and within var undercut_max_gap_seconds; gap/position come from
   lap-end cumulative times, so a position swap that happens and reverses inside one lap is invisible. Stops under
   SC/VSC are kept but flagged (any_neutralisation) because the pit-loss maths changes completely there.
+  A contest in which either car had a SLOW stop (pit-lane time above the session median by var slow_stop_margin_seconds, see fct_pit_stops.is_slow_stop)
+  is kept but flagged (any_slow_stop): a 10 s slow stop decides the outcome by itself, so it says nothing about undercut or overcut strategy.
 #}
 WITH stops AS (
-    SELECT session_key, driver_number, stop_number, lap_number, tyre_age_before, is_under_neutralisation
+    SELECT session_key, driver_number, stop_number, lap_number, tyre_age_before, is_under_neutralisation, COALESCE(is_slow_stop, FALSE) AS is_slow_stop
     FROM {{ ref('fct_pit_stops') }}
 ),
 trace AS (
@@ -25,6 +27,7 @@ pairs AS (
         d.driver_number AS defender_driver_number, d.stop_number AS defender_stop_number, d.lap_number AS defender_stop_lap,
         d.tyre_age_before AS defender_tyre_age_at_stop,
         (a.is_under_neutralisation OR d.is_under_neutralisation) AS any_neutralisation,
+        (a.is_slow_stop OR d.is_slow_stop) AS any_slow_stop,
         LEAST(a.lap_number, d.lap_number) - 1 AS lap_before,
         GREATEST(a.lap_number, d.lap_number) + 1 AS lap_after
     FROM stops a
@@ -59,7 +62,8 @@ SELECT
     gap_after_seconds,
     gap_before_seconds - gap_after_seconds AS gap_swing_seconds,
     attacker_position_after < defender_position_after AS attacker_ahead_after,
-    any_neutralisation
+    any_neutralisation,
+    any_slow_stop
 FROM positioned
 WHERE attacker_position_before = defender_position_before + 1
   AND gap_before_seconds <= {{ var('undercut_max_gap_seconds') }}

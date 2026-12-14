@@ -159,7 +159,7 @@ def test_fit_diagnostics_explain_why_there_is_nothing_to_fit():
                          "is_representative_lap": [False, True, True]})
     assert "no laps" in insights.fit_diagnostics(laps, 99, 10)
     msg = insights.fit_diagnostics(laps, 63, 3)
-    assert "3 laps so far" in msg and "2 are clean" in msg and "at least 4" in msg
+    assert "3 timed laps up to lap 3" in msg and "2 are clean" in msg and "at least 4" in msg
 
 
 def test_simulator_names_compounds_whose_degradation_was_clipped():

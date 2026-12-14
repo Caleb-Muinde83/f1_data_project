@@ -78,3 +78,47 @@ old leakage warning). Those fixes are verified only by reasoning, SQLite and by 
 
 Also verified outside the real engines: the four insights unit tests fail on the old code (same `IndexError`) and pass on the new; both as-of models match
 the original models and an independent reference in SQLite.
+
+
+## Batch C (applied after the review above)
+
+| Item | Change | Where |
+|---|---|---|
+| Restart-lap exclusion | `is_restart_lap` (var `restart_laps_excluded`, default 2) keeps the laps after an SC/VSC/red out of clean and representative laps, the slow-lap alerts and the anomaly screen | `int_lap_context`, `fct_lap_performance`, `insights.py` |
+| Row-based rolling average | rolling window is `window` laps on the full lap axis; the line is drawn only on laps that have a clean time | `charts/performance.py` |
+| DNS drivers in stint charts | stints and pit stops of drivers classified DNS, or with no timed lap, are dropped; a caption names them | `data.stints`, `data.pit_stops`, `data.dns_drivers` |
+| `time_lost_seconds` for neutralised stops | NULL in the dashboard queries (the warehouse keeps it for the pit-loss medians) | `data.pit_stops` |
+| Retired-driver projection / lap-count message | a retired driver gets a sentence instead of the stale stint projection; the diagnostic counts this driver's timed laps | `insights.retirement_note`, `fit_diagnostics` |
+| Degradation caption, extrapolated "fresh tyre pace" | one caption that says the slope is fuel-corrected; the age-0 pace is labelled and flagged when the clean laps start later (`is_fresh_pace_extrapolated`, `pace_at_first_observed_age_seconds`) | `workspaces/_common.py`, `fct_compound_pace_model`, `insights.pace_fit_table` |
+| Slow stops in undercut contests | `any_slow_stop` on `fct_undercut_overcut` plus a hide checkbox | model, `data.undercuts`, analyst post-race |
+| "Race lap" label | slider is "Replay lap (each car's own lap count)" with a help text about the leader's lap | `components/race_timeline.py` |
+| "Unknown" compound | one label "Unknown (not reported)" on every chart; UNKNOWN / TEST_UNKNOWN are not fitted in the compound model | `charts/_common.py`, `fct_compound_pace_model` |
+| Masked-share note on maps | caption with the share of masked distance bins under the circuit map | `insights.masked_note`, `components/telemetry.py` |
+| Corner averages in qualifying | qualifying and practice use each driver's fastest complete lap; the basis is stated | `data.corners` |
+| Finishing-position evaluation | scored on classified cars only, against a "finish = grid" benchmark; retirements compared as a count; base rate built from the same kind of session | `insights.evaluate_finishing`, `data.grid_finish_history` |
+| Doc counts | README counts updated to the measured ones | `README.md` |
+
+### Batch C follow-ups (real-data findings)
+
+| Finding | Change |
+|---|---|
+| 2026 feed words the virtual safety car "VSC DEPLOYED" / "VSC ENDING" (Montreal 2026: three VSCs gave no period, so the field ran 27 s slower on "green-flag" laps) | `int_track_status_periods` also matches `VSC %` messages |
+| 2026 feed sends "RED FLAG - RACE SUSPENDED" with no flag value (2023-2025: flag = RED) | RED periods are also recognised from the message |
+| Red-flag stops (pit-lane times 1,200-2,500 s) in the pit-loss medians: a neutralised median of 1,900 s at one circuit | `is_red_flag_stop`, `is_implausible_pit_time` (var `max_plausible_pit_lane_seconds`, 180) on `fct_pit_stops`; the medians skip them and the circuit tables count them (`red_flag_stops`, `excluded_long_stops`); `assert_pit_lane_time_plausible` only warns for unexplained stops; new `assert_circuit_neutralised_loss_is_plausible` |
+
+| Red flag period closed by the first `TRACK CLEAR` two minutes into the suspension (2026: 13:05 red flag, restart 13:33, period ended 13:08) | A RED period ends at the next `SESSION STARTED` (the restart) when there is one; otherwise at the next green/clear track flag as before |
+| Lap-1/2 red flags (Monaco and Suzuka 2024) not tagged: a lap 1 often has no start time, so it never overlaps a period | `fct_pit_stops.is_red_flag_stop` is also TRUE when the pit entry falls inside a RED period (60 s slack); new test `assert_red_stops_are_flagged_by_time` |
+| Red flags on lap 1 or before the start (Monaco, Suzuka 2024; Spa 2025) gave `fct_safety_car_events.start_lap` NULL once the red period ended at the restart | a period that starts before any lap has a start time gets `start_lap` 1 |
+| Neutralised pit-stop cost of 47-79 s against 25-30 s green, and a negative discount ratio: `time_lost_seconds` compares the stop with the driver's own clean pace, but under an SC/VSC every car is 25-30 s slower on those laps | `fct_pit_stops.time_lost_vs_field_seconds` = (in-lap + out-lap) minus the median lap time of the OTHER cars' laps that started within 45 s (var `field_reference_window_seconds`) of the stopper's in-lap and of its out-lap, at least `min_field_cars_for_reference` (3) of each; matching on lap number compared a lapped car with a lap from another moment; the circuit and as-of neutralised medians use it; shown in the pit table; new tests `assert_time_lost_vs_field_is_consistent` and (warn-level) `assert_neutralisation_discount_is_positive` |
+
+### Review of pull request #3 (8 findings)
+
+| Finding | Change |
+|---|---|
+| Stints of a practice/qualifying driver with no timed lap hidden | the no-timed-lap test in `data.stints` / `data.pit_stops` applies to Race and Sprint only, as in `dns_drivers` |
+| A restart could stretch an earlier cleared red flag over the gap to a later stoppage | a restart closes a red flag only when it comes before the NEXT red flag begins; otherwise the next green/clear track flag does |
+| NULL `is_implausible_pit_time` | not reproducible: `fct_pit_stops` keeps only stops with a lane time and tests the column not_null; documented in the model |
+| Discount ratio mixed baselines (field-relative neutralised / own-pace green) | new `median_green_time_lost_vs_field_seconds`; the ratio uses it (both models); `median_green_time_lost_seconds` is unchanged for its consumers |
+| Periods ending before any lap start dropped | `fct_safety_car_events` LEFT JOINs the laps: such a period is a lap-1 event (start 1, end 1) |
+| Red-flag stops found by pit-entry time could enter the green counts and medians | green = not under SC/VSC/red, not a red-flag stop, not implausibly long (both models) |
+| Padded `' UNKNOWN '` compound | `compound_label` strips before comparing |
